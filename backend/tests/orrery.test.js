@@ -110,9 +110,9 @@ describe('MCP endpoint', () => {
         expect((await rpc(null, { method: 'ping' })).body.result).toEqual({});
         expect((await rpc(null, { method: 'nope' })).body.error.code).toBe(-32601);
     });
-    test('tools/list: six read-only tools', async () => {
+    test('tools/list: seven read-only tools', async () => {
         const { tools } = (await rpc(null, { method: 'tools/list' })).body.result;
-        expect(tools.map((t) => t.name).sort()).toEqual(['cvd', 'instruments', 'klines', 'liquidation_map', 'market_stats', 'news']);
+        expect(tools.map((t) => t.name).sort()).toEqual(['cvd', 'instruments', 'klines', 'liquidation_map', 'market_stats', 'news', 'open_symbol']);
         for (const t of tools) { expect(t.annotations.readOnlyHint).toBe(true); expect(t.inputSchema.type).toBe('object'); }
     });
     test('klines returns ohlc structuredContent from the service, candle count capped', async () => {
@@ -158,6 +158,14 @@ describe('MCP endpoint', () => {
         }
         expect(spy).not.toHaveBeenCalled();
         expect((await call('delete_everything', {})).body.error.code).toBe(-32602);
+    });
+    test('open_symbol returns a link result for the manifest symbol deep link, validated like the other tools', async () => {
+        const r = (await call('open_symbol', { symbol: 'btc' })).body.result;
+        expect(r.structuredContent).toEqual({ orrery: 1, type: 'link', label: 'Open BTCUSDT in Trade', link: 'symbol', params: { symbol: 'BTCUSDT' } });
+        const { deepLinks } = (await request(app).get('/.well-known/orrery-app.json')).body;
+        expect(deepLinks[r.structuredContent.link]).toContain(`{${Object.keys(r.structuredContent.params)[0]}}`);
+        for (const bad of ['', 'BTC/USDT', 'a b', '../x', 'BTC&x=1']) expect((await call('open_symbol', { symbol: bad })).body.result.isError).toBe(true);
+        expect((await call('open_symbol', {})).body.result.isError).toBe(true);
     });
     test('upstream failure gives a generic tool error', async () => {
         jest.spyOn(futuresRest, 'klines').mockRejectedValue(new Error('secret upstream detail'));
