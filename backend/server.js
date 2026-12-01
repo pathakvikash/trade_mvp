@@ -43,7 +43,7 @@ const marketRoutes = require('./routes/marketRoutes');
 app.use('/api/market', marketRoutes);
 
 app.use('/api/news', require('./routes/newsRoutes'));
-// Orrery app integration (public market data only); inert until ORRERY_APP_SECRET is set
+// Orrery app integration (public market data only); uses JWKS unless a shared HS256 secret is configured
 const orreryRoutes = require('./routes/orreryRoutes');
 app.use('/api/orrery', orreryRoutes);
 app.get('/.well-known/orrery-app.json', orreryRoutes.manifest);

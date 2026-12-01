@@ -26,19 +26,38 @@ const auth = require('../services/orreryAuth');
 const router = require('../routes/orreryRoutes');
 
 const SECRET = 'orrery-test-secret-0123456789abcdef';
-const ENV = ['ORRERY_APP_SECRET', 'ORRERY_APP_ID', 'ORRERY_ISSUER', 'ORRERY_BASE_URL'];
+const ENV = ['ORRERY_APP_SECRET', 'ORRERY_APP_ID', 'ORRERY_ISSUER', 'ORRERY_BASE_URL', 'ORRERY_URL', 'ORRERY_JWKS_URL'];
 let saved;
 const app = express();
 app.use(express.json());
 app.use('/api/orrery', router);
 app.get('/.well-known/orrery-app.json', router.manifest);
 
+const testKeyPair = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const publicJwk = { ...testKeyPair.publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'ES256', use: 'sig' };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const sign = (claims = {}, { secret = SECRET, alg = 'HS256' } = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const head = b64({ alg, typ: 'JWT' });
     const body = b64({ iss: 'orrery', aud: 'trade', sub: 'u@example.com', iat: now, exp: now + 60, jti: crypto.randomUUID(), ...claims });
     return `${head}.${body}.${alg === 'none' ? '' : crypto.createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url')}`;
+};
+const signEs = (claims = {}, { alg = 'ES256', kid = 'test-key' } = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    const head = b64({ alg, typ: 'JWT', kid });
+    const body = b64({ iss: 'https://dev-chat-beta.vercel.app', aud: 'trade', sub: 'u@example.com', iat: now, exp: now + 60, jti: crypto.randomUUID(), ...claims });
+    const data = Buffer.from(`${head}.${body}`);
+    const signature = alg === 'none' ? '' : alg === 'HS256'
+        ? crypto.createHmac('sha256', SECRET).update(data).digest('base64url')
+        : crypto.sign('sha256', data, { key: testKeyPair.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+    return `${head}.${body}.${signature}`;
+};
+const useJwks = (keys = [publicJwk]) => {
+    delete process.env.ORRERY_APP_SECRET;
+    process.env.ORRERY_URL = 'https://dev-chat-beta.vercel.app';
+    delete process.env.ORRERY_JWKS_URL;
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ keys }) }).mockClear();
+    auth._test.reset();
 };
 const rpc = (token, body, sub) => request(app).post('/api/orrery/mcp').set('Authorization', `Bearer ${token || sign(sub ? { sub } : {})}`).send({ jsonrpc: '2.0', id: 1, ...body });
 const call = (name, args, sub) => rpc(null, { method: 'tools/call', params: { name, arguments: args } }, sub);
@@ -47,6 +66,7 @@ beforeEach(() => {
     saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
     process.env.ORRERY_APP_SECRET = SECRET;
     delete process.env.ORRERY_APP_ID; delete process.env.ORRERY_ISSUER; delete process.env.ORRERY_BASE_URL;
+    delete process.env.ORRERY_URL; delete process.env.ORRERY_JWKS_URL;
     auth._test.reset();
     User.__store.clear();
     jest.spyOn(futuresRest, 'isKnownSymbol').mockImplementation(async (s) => s === 'BTCUSDT');
@@ -72,6 +92,52 @@ describe('verifyJwt', () => {
         const n = Math.floor(Date.now() / 1000);
         expect(() => auth.verifyJwt(sign({ iat: n - 80, exp: n - 20 }))).not.toThrow();
     });
+    test('JWKS mode accepts a valid ES256 service token and rejects invalid contract claims and algorithms', async () => {
+        useJwks();
+        expect((await rpc(signEs(), { method: 'ping' })).body.result).toEqual({});
+
+        const n = Math.floor(Date.now() / 1000);
+        const invalid = [
+            signEs({ aud: 'other' }),
+            signEs({ iss: 'https://evil.example' }),
+            signEs({ iat: n - 200, exp: n - 100 }),
+            signEs({}, { alg: 'none' }),
+            signEs({}, { alg: 'HS256' }),
+            signEs({}, { kid: 'unknown-key' }),
+            signEs({ purpose: 'sso' }),
+        ];
+        for (const token of invalid) expect((await rpc(token, { method: 'ping' })).status).toBe(401);
+    });
+    test('JWKS rejects private signing keys and refreshes an unknown kid at most once per minute', async () => {
+        const privateJwk = { ...testKeyPair.privateKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'ES256', use: 'sig' };
+        useJwks([privateJwk]);
+        expect((await rpc(signEs(), { method: 'ping' })).status).toBe(401);
+
+        useJwks();
+        const token = signEs({}, { kid: 'unknown-key' });
+        expect((await rpc(token, { method: 'ping' })).status).toBe(401);
+        expect((await rpc(token, { method: 'ping' })).status).toBe(401);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+    test('JWKS fetches are cached and concurrent cold requests share one fetch', async () => {
+        delete process.env.ORRERY_APP_SECRET;
+        const now = Date.now();
+        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+        const mockFetch = jest.spyOn(global, 'fetch').mockImplementation(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            return { ok: true, json: async () => ({ keys: [publicJwk] }) };
+        });
+        auth._test.reset();
+        const token = signEs();
+        const verified = await Promise.all([auth.verifyJwt(token, { nowMs: now }), auth.verifyJwt(token, { nowMs: now })]);
+        expect(verified).toHaveLength(2);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        await auth.verifyJwt(token, { nowMs: now });
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        nowSpy.mockReturnValue(now + 10 * 60 * 1000);
+        await auth.verifyJwt(token, { nowMs: now });
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('manifest and config', () => {
@@ -82,17 +148,15 @@ describe('manifest and config', () => {
         for (const u of [r.body.baseUrl, r.body.mcp.url, r.body.icon]) expect(new URL(u).origin).toBe('https://trade-mvp.vercel.app');
         expect(r.body.mcp.url).toBe('https://trade-mvp.vercel.app/api/orrery/mcp');
     });
-    test('unset secret: manifest still served (Orrery registers before it has a secret), every /api/orrery route 503', async () => {
+    test('unset secret selects JWKS mode; manifest advertises it and endpoints reject invalid tokens', async () => {
         delete process.env.ORRERY_APP_SECRET;
         process.env.ORRERY_APP_ID = 'trade-staging';
         const m = await request(app).get('/.well-known/orrery-app.json');
         delete process.env.ORRERY_APP_ID;
         expect(m.status).toBe(200);
-        expect(m.body).toMatchObject({ id: 'trade-staging', auth: 'orrery-jwt' });
+        expect(m.body).toMatchObject({ id: 'trade-staging', auth: 'orrery-jwks' });
         const r = await request(app).post('/api/orrery/mcp').send({});
-        expect(r.status).toBe(503);
-        expect(r.body).toEqual({ error: 'orrery integration not configured' });
-        expect((await request(app).post('/api/orrery/sso').send({ token: 'x' })).status).toBe(503);
+        expect(r.status).toBe(401);
     });
 });
 
@@ -234,6 +298,12 @@ describe('SSO handoff', () => {
         expect(jwt.verify(a.body.token, 'k'.repeat(40), { algorithms: ['HS256'] }).userId).toBeDefined();
         const b = await sso(null, { token });
         expect(b.status).toBe(401);
+    });
+    test('JWKS handoff tokens verify only with the exact sso purpose', async () => {
+        useJwks();
+        const accepted = await auth.verifyJwt(signEs({ purpose: 'sso', sub: 'jane@example.com' }), { purpose: 'sso' });
+        expect(accepted.sub).toBe('jane@example.com');
+        await expect(auth.verifyJwt(signEs({ purpose: 'other', sub: 'jane@example.com' }), { purpose: 'sso' })).rejects.toThrow();
     });
     test('unknown email: no account is created, caller is told to log in', async () => {
         const r = await sso({ sub: 'new@example.com' });
