@@ -1,6 +1,6 @@
-// Orrery app integration (public market data only, read-only). The manifest is always served (Orrery reads it to register the app, and only then issues the secret); MCP and SSO answer 503 until ORRERY_APP_SECRET is set.
+// Orrery app integration (public market data only, read-only). The manifest is always served; without a shared secret, tokens are verified through Orrery's JWKS.
 //   GET  /.well-known/orrery-app.json   manifest  (the SPA's Vercel project rewrites it here; see frontend/vercel.json)
-//   POST /api/orrery/mcp                 MCP streamable HTTP, JSON responses, stateless, Bearer HS256 JWT
+//   POST /api/orrery/mcp                 MCP streamable HTTP, JSON responses, stateless, Bearer JWT
 //   POST /api/orrery/sso                 60 s single-use handoff token -> normal Trade session for an EXISTING account
 const express = require('express');
 const router = express.Router();
@@ -25,7 +25,7 @@ function manifest(req, res) {
         description: 'Public crypto futures market data: candles, open interest and funding stats, estimated liquidation map, CVD, perpetual search and headlines.',
         goodFor: 'Look up crypto perpetual futures prices, charts, liquidation levels, CVD and market headlines.',
         mcp: { url: `${b}/api/orrery/mcp` },
-        auth: 'orrery-jwt',
+        auth: auth.settings().mode === 'hs256' ? 'orrery-jwt' : 'orrery-jwks',
         sso: { path: '/sso' },
         capabilities: ['ohlc', 'timeseries', 'table', 'link'],
         deepLinks: { home: '/', symbol: '/trade?symbol={symbol}' },
@@ -33,7 +33,6 @@ function manifest(req, res) {
     });
 }
 
-router.use((req, res, next) => (auth.enabled() ? next() : res.status(503).json({ error: 'orrery integration not configured' })));
 router.use(limitBy({ limit: 600, windowMs: 60e3 })); // coarse per IP: Orrery's servers share a few IPs, the real limit is per user below
 
 router.get('/mcp', (req, res) => res.set('Allow', 'POST').status(405).json({ error: 'method not allowed' }));
@@ -42,7 +41,7 @@ const NO_SSO = { success: false, message: 'Invalid or expired handoff token' };
 router.post('/sso', limitBy({ limit: 10, windowMs: 60e3 }), async (req, res, next) => {
     try {
         let claims;
-        try { claims = auth.verifyJwt(req.body && req.body.token, { purpose: 'sso' }); } catch { return res.status(401).json(NO_SSO); }
+        try { claims = await auth.verifyJwt(req.body && req.body.token, { purpose: 'sso' }); } catch { return res.status(401).json(NO_SSO); }
         if (!auth.consumeJti(claims.jti, claims.exp * 1000)) return res.status(401).json(NO_SSO); // replay
         const email = claims.sub.toLowerCase();
         const user = await User.findOne({ email });
@@ -55,11 +54,11 @@ router.post('/sso', limitBy({ limit: 10, windowMs: 60e3 }), async (req, res, nex
 });
 
 // Everything below needs a valid service token. 401 never says why.
-router.use((req, res, next) => {
+router.use(async (req, res, next) => {
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
     try {
         if (!m) throw new Error('missing');
-        req.orrery = { sub: auth.verifyJwt(m[1]).sub };
+        req.orrery = { sub: (await auth.verifyJwt(m[1])).sub };
         next();
     } catch (e) {
         res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'unauthorized' });
