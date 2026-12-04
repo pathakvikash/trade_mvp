@@ -69,3 +69,26 @@ test('display menu toggles items and closes on Escape', () => {
   expect(document.activeElement).toBe(btn);
   done();
 });
+
+test('display menu lists the page panels only when showPanels is set', () => {
+  localStorage.clear();
+  const open = (over) => {
+    const { container, done } = setup(over);
+    act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Display').click());
+    const menu = document.querySelector('[role="group"][aria-label="Display"]');
+    return { menu, done };
+  };
+  let m = open();
+  expect(m.menu.textContent).not.toContain('Panels');
+  expect(m.menu.querySelectorAll('input[type="checkbox"]')).toHaveLength(4);
+  m.done();
+  m = open({ showPanels: true });
+  expect(m.menu.textContent).toContain('Panels');
+  expect(m.menu.className).toContain('overflow-y-auto');
+  const boxes = [...m.menu.querySelectorAll('input[type="checkbox"]')];
+  expect(boxes).toHaveLength(4 + 15);
+  expect(boxes.slice(4).every((b) => b.checked)).toBe(true);
+  act(() => boxes[4].click());
+  expect(localStorage.getItem('tm:v1:anon:liquidation.panels')).toContain('"levels":false');
+  m.done();
+});

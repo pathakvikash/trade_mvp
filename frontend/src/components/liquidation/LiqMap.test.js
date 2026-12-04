@@ -3,6 +3,7 @@ import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import LiqMap from './LiqMap';
 import usePolling from '../../lib/usePolling';
+import { usePanels } from './heatView';
 
 jest.mock('../../lib/usePolling', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('./useCanvas', () => ({ __esModule: true, default: () => ({ wrap: { current: null }, canvas: { current: null } }) }));
@@ -102,4 +103,26 @@ describe('liquidation map UI', () => {
     act(() => container.querySelector('button[aria-label^="Zoom in"]').click());
     expect(container.querySelector('[data-testid="brush-r"]').getAttribute('aria-valuenow')).toBe('83');
   });
+});
+
+test('the close button hides the map through the shared panels setting', () => {
+  localStorage.clear();
+  usePolling.mockReturnValue({ data: DATA, error: null, loading: false, source: null });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const Probe = () => (usePanels().panels.liqMap ? <LiqMap symbol="BTCUSDT" /> : <p>hidden</p>);
+  document.body.appendChild(container);
+  const display = document.createElement('button');
+  display.setAttribute('aria-haspopup', 'true');
+  display.textContent = 'Display';
+  document.body.appendChild(display);
+  act(() => root.render(<Probe />));
+  const x = container.querySelector('button[aria-label="Hide liquidation map"]');
+  expect(x.title).toMatch(/Display menu/);
+  act(() => x.click());
+  expect(container.textContent).toBe('hidden');
+  expect(document.activeElement).toBe(display); // focus moves to the Display menu button
+  display.remove(); container.remove();
+  expect(localStorage.getItem('tm:v1:anon:liquidation.panels')).toContain('"liqMap":false');
+  act(() => root.unmount());
 });

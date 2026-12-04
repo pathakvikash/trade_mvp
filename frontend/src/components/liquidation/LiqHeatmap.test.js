@@ -256,3 +256,13 @@ test('embedded: no panel shell, estimate caption, range tabs and the shared cont
   expect(onKey).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }));
   document.removeEventListener('keydown', onKey);
 });
+
+test('with no heatmap data, hidden panels can still be restored from the notice', () => {
+  localStorage.setItem('tm:v1:anon:liquidation.panels', JSON.stringify({ cvd: false, feed: false }));
+  act(() => root.render(<LiqHeatmap symbol="BTCUSDT" range="24h" onRange={() => {}} data={null} source={null} loading={false} error="boom" onRefresh={() => {}} refreshing={false} />));
+  const btn = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Show all panels (2 hidden)');
+  expect(btn).toBeTruthy();
+  act(() => btn.click());
+  expect(localStorage.getItem('tm:v1:anon:liquidation.panels')).not.toContain('false');
+  expect([...container.querySelectorAll('button')].some((b) => b.textContent.startsWith('Show all panels'))).toBe(false);
+});

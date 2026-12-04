@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import usePersistedState from '../../lib/usePersistedState';
 import { PALETTES } from './heat';
 
@@ -26,4 +27,34 @@ export default function useHeatView() {
     validate: (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n) && n >= 0 && n <= 100) && v[0] < v[1],
   });
   return { lens, setLens, palette, setPalette, display, setDisplay, intensity, setIntensity };
+}
+
+// Page panels the Display menu can hide (the top heatmap hosts the menu, so it is not in the list).
+export const PANEL_ITEMS = [
+  { id: 'levels', label: 'Key liquidation levels' },
+  { id: 'maxPain', label: 'Max pain' },
+  { id: 'overview', label: 'Market overview' },
+  { id: 'painField', label: 'Max pain: pain field' },
+  { id: 'summary', label: 'Rekt summary' },
+  { id: 'treemap', label: 'Liquidations by coin' },
+  { id: 'realized', label: 'Realized liquidations' },
+  { id: 'liqMap', label: 'Liquidation map' },
+  { id: 'cvd', label: 'CVD' },
+  { id: 'orderBook', label: 'Order book heatmap' },
+  { id: 'largeOrders', label: 'Large orders' },
+  { id: 'feed', label: 'Live feed' },
+  { id: 'related', label: 'Related tools' },
+  { id: 'otherCoins', label: 'Other coins' },
+  { id: 'faq', label: 'About these numbers' },
+];
+const DEFAULT_PANELS = Object.fromEntries(PANEL_ITEMS.map((p) => [p.id, true]));
+
+// Which page panels are shown. Merged over the defaults so a panel added later starts shown for people with an older saved value.
+export function usePanels() {
+  const [stored, setStored] = usePersistedState('liquidation.panels', DEFAULT_PANELS, {
+    validate: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((b) => typeof b === 'boolean'),
+  });
+  const setPanel = useCallback((id, on) => setStored((cur) => ({ ...DEFAULT_PANELS, ...cur, [id]: on })), [setStored]);
+  const showAll = useCallback(() => setStored(DEFAULT_PANELS), [setStored]);
+  return { panels: { ...DEFAULT_PANELS, ...stored }, setPanel, showAll };
 }

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { placeFixed, useDismiss } from '../ui/Tooltip';
 import { PALETTES, rampCss } from './heat';
-import { DISPLAY_ITEMS, LENSES } from './heatView';
+import { DISPLAY_ITEMS, LENSES, PANEL_ITEMS, usePanels } from './heatView';
 import { fmtUsd } from './shared';
 
 const field = 'focus-ring rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200';
@@ -10,7 +10,8 @@ const field = 'focus-ring rounded-md border border-slate-700 bg-slate-900 px-2 p
 // Display menu: a button with a checkbox list. The panel is portalled and fixed (placeFixed clamps it to the viewport), so
 // overflow containers and the sidebar cannot clip it; z-40 sits above the heatmap and below the AgentDock (z-50).
 // Opening focuses the first checkbox; Esc, scroll and resize close it and return focus to the button; an outside press just closes.
-const DisplayMenu = ({ display, onDisplay }) => {
+const DisplayMenu = ({ display, onDisplay, showPanels }) => {
+  const { panels, setPanel } = usePanels();
   const [open, setOpen] = useState(false);
   const btn = useRef(null);
   const pop = useRef(null);
@@ -28,13 +29,24 @@ const DisplayMenu = ({ display, onDisplay }) => {
     <>
       <button ref={btn} type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((o) => !o)} className={`${field} hover:border-slate-500`}>Display</button>
       {open && createPortal(
-        <div ref={pop} role="group" aria-label="Display" style={{ left: 0, top: 0, visibility: 'hidden' }} className="fixed z-40 w-48 max-w-[calc(100vw-8px)] rounded-md border border-slate-700 bg-slate-950 p-2 shadow-lg">
+        <div ref={pop} role="group" aria-label="Display" style={{ left: 0, top: 0, visibility: 'hidden' }} className="fixed z-40 max-h-[70vh] w-48 max-w-[calc(100vw-8px)] overflow-y-auto rounded-md border border-slate-700 bg-slate-950 p-2 shadow-lg">
           {DISPLAY_ITEMS.map((it) => (
             <label key={it.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-xs text-slate-200 hover:bg-slate-800">
               <input type="checkbox" checked={!!display?.[it.id]} onChange={(e) => onDisplay({ ...display, [it.id]: e.target.checked })} className="accent-cyan-400" />
               {it.label}
             </label>
           ))}
+          {showPanels && (
+            <>
+              <p className="mt-1 border-t border-slate-800 px-1 pt-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-slate-500">Panels</p>
+              {PANEL_ITEMS.map((it) => (
+                <label key={it.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-xs text-slate-200 hover:bg-slate-800">
+                  <input type="checkbox" checked={panels[it.id]} onChange={(e) => setPanel(it.id, e.target.checked)} className="accent-cyan-400" />
+                  {it.label}
+                </label>
+              ))}
+            </>
+          )}
         </div>,
         document.body,
       )}
@@ -43,7 +55,7 @@ const DisplayMenu = ({ display, onDisplay }) => {
 };
 
 // Second toolbar row of the heatmap. intensity = [lo, hi] in percent of the largest cell; max = that cell in USD.
-const HeatControls = ({ lens, onLens, palette, onPalette, intensity, onIntensity, max, display, onDisplay, className = '' }) => {
+const HeatControls = ({ lens, onLens, palette, onPalette, intensity, onIntensity, max, display, onDisplay, showPanels = false, className = '' }) => {
   const [lo, hi] = intensity || [0, 100];
   return (
     <div role="group" aria-label="Heatmap controls" className={`mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400 ${className}`}>
@@ -66,7 +78,7 @@ const HeatControls = ({ lens, onLens, palette, onPalette, intensity, onIntensity
         </span>
         <span data-testid="intensity-readout" className="tabular-nums">≥ {lo}% · {fmtUsd((max * lo) / 100)} — ≤ {hi}% · {fmtUsd((max * hi) / 100)}</span>
       </span>
-      {display && <DisplayMenu display={display} onDisplay={onDisplay} />}
+      {display && <DisplayMenu display={display} onDisplay={onDisplay} showPanels={showPanels} />}
     </div>
   );
 };
