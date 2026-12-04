@@ -3,6 +3,7 @@ import usePolling from '../../lib/usePolling';
 import useCanvas from './useCanvas';
 import { LoadingBlock } from '../ui/Skeleton';
 import useZoomPan from './useZoomPan';
+import { usePanels } from './heatView';
 import ZoomControls from './ZoomControls';
 import { niceTicks } from './heat';
 import { MAX_K, clampView, toFull, toView } from './zoomView';
@@ -99,6 +100,7 @@ const Stat = ({ label, value, sub, tone }) => (
 const pctTxt = (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
 
 const LiqMap = ({ symbol }) => {
+  const { setPanel } = usePanels();
   const [rk, setRk] = useState(0);
   const { data, error, loading, source, fetching } = usePolling(`${FUT}/liqmap/${symbol}`, 60000, rk);
   const [hover, setHover] = useState(null);
@@ -237,8 +239,19 @@ const LiqMap = ({ symbol }) => {
     return Math.abs(v.k - view.k) < 0.01 && Math.abs(v.ox - view.ox) < 0.005;
   };
 
+  // The button unmounts with the panel, so hand focus to the Display menu button that restores it (if the heatmap has one).
+  const hide = () => {
+    setPanel('liqMap', false);
+    [...document.querySelectorAll('button[aria-haspopup="true"]')].find((b) => b.textContent.trim().startsWith('Display'))?.focus();
+  };
+
   return (
-    <Panel id="liq-map" title={`Estimated liquidation map - ${coin(symbol)}`} right={<span className="rounded border border-amber-400/40 px-1.5 py-0.5 text-[11px] text-amber-400">Estimated model</span>}>
+    <Panel id="liq-map" title={`Estimated liquidation map - ${coin(symbol)}`} right={(
+      <span className="flex items-center gap-2">
+        <span className="rounded border border-amber-400/40 px-1.5 py-0.5 text-[11px] text-amber-400">Estimated model</span>
+        <button type="button" aria-label="Hide liquidation map" title="Hide this panel. Bring it back from the Display menu in the top heatmap." onClick={hide} className="focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100 sm:min-h-0 sm:min-w-0 sm:px-1.5">✕<span className="sr-only"> (bring it back from the Display menu in the top heatmap)</span></button>
+      </span>
+    )}>
       <p className="mb-2 text-xs text-amber-400">Estimated model: exchanges do not publish liquidation prices. Levels are inferred from open-interest changes; the realized liquidation feed is only a sample.</p>
       {sourceNote(source, 'heatmap') && <p className="mb-2 text-xs text-amber-400">{sourceNote(source, 'heatmap')}</p>}
       {stale && <StaleNote at={data.generatedAt} />}

@@ -6,7 +6,7 @@ import { buildCursor, cellAt, cellOf, cellTP, closeRow, heatColor, lensKeeps, ni
 import HeatControls from './HeatControls';
 import HeatHoverCard from './HeatHoverCard';
 import LayoutMenu from './LayoutMenu';
-import useHeatView from './heatView';
+import useHeatView, { usePanels } from './heatView';
 import useZoomPan from './useZoomPan';
 import ZoomControls from './ZoomControls';
 import { reveal, toFull, toView } from './zoomView';
@@ -58,6 +58,8 @@ function buildBitmap(d, bottom, top, palette, lens) {
 // the canvas fills the space it is given (min 280px below xl) and the layout/measure/screenshot extras are left out.
 const EMB_MIN = 120; // floor for the measured height; below xl the CSS min-height (280) is what sets the size
 const LiqHeatmap = ({ symbol, range, onRange, data, source, loading, error, onRefresh, refreshing, highlight, embedded = false }) => {
+  const { panels, showAll } = usePanels();
+  const hidden = Object.values(panels).filter((v) => !v).length;
   const [H0, setH] = useState(heightFor);
   const area = useRef(null);
   const [eh, setEh] = useState(EMB_MIN);
@@ -347,12 +349,16 @@ const LiqHeatmap = ({ symbol, range, onRange, data, source, loading, error, onRe
       {ok && error && <StaleNote at={data.generatedAt} />}
       {data?.partial && <p className="mb-2 text-xs text-amber-400">{PARTIAL_NOTE}</p>}
       {shotErr && <p role="status" className="mb-2 text-xs text-amber-400">Screenshot failed in this browser. Try again, or use the system screenshot tool.</p>}
-      {ok && <HeatControls lens={lens} onLens={setLens} palette={palette} onPalette={setPalette} intensity={intensity} onIntensity={setIntensity} max={data.max} display={display} onDisplay={setDisplay} className={embedded ? '[&_select]:min-h-[44px] [&_button]:min-h-[44px] sm:[&_select]:min-h-0 sm:[&_button]:min-h-0' : ''} />}
+      {ok && <HeatControls lens={lens} onLens={setLens} palette={palette} onPalette={setPalette} intensity={intensity} onIntensity={setIntensity} max={data.max} display={display} onDisplay={setDisplay} showPanels={!embedded} className={embedded ? '[&_select]:min-h-[44px] [&_button]:min-h-[44px] sm:[&_select]:min-h-0 sm:[&_button]:min-h-0' : ''} />}
       {!ok ? (
         loading ? <LoadingBlock height={H} /> : (
-          <Notice tone={error ? 'error' : 'muted'}>
-            {is404(error) ? `No perpetual futures market for ${symbol}.` : error ? 'Heatmap unavailable right now, retrying.' : 'Not enough data to estimate a heatmap.'}
-          </Notice>
+          <>
+            <Notice tone={error ? 'error' : 'muted'}>
+              {is404(error) ? `No perpetual futures market for ${symbol}.` : error ? 'Heatmap unavailable right now, retrying.' : 'Not enough data to estimate a heatmap.'}
+            </Notice>
+            {/* the Display menu (where panels are restored) only renders with data, so offer the way back here */}
+            {!embedded && hidden > 0 && <button type="button" onClick={showAll} className="focus-ring mt-2 min-h-[44px] rounded border border-slate-700 px-3 text-xs text-slate-300 hover:text-slate-100 sm:min-h-0 sm:py-1">Show all panels ({hidden} hidden)</button>}
+          </>
         )
       ) : (
         <>

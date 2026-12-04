@@ -2,6 +2,7 @@ import React from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import Liquidation from './Liquidation';
+import { usePanels } from '../components/liquidation/heatView';
 import useAgentStore from '../store/agentStore';
 
 let mockQuery = '';
@@ -18,7 +19,10 @@ jest.mock('../components/LiquidationHeatmap', () => () => null);
 jest.mock('../components/liquidation/Summary', () => () => null);
 jest.mock('../components/liquidation/CoinTreemap', () => () => null);
 jest.mock('../components/liquidation/LiqHeat', () => () => null);
-jest.mock('../components/liquidation/LiqMap', () => () => null);
+jest.mock('../components/liquidation/LiqMap', () => function LiqMapStub() {
+  const { setPanel } = require('../components/liquidation/heatView').usePanels();
+  return <button id="liqmap" onClick={() => setPanel('liqMap', false)}>map</button>;
+});
 jest.mock('../components/liquidation/Cvd', () => () => null);
 jest.mock('../components/liquidation/LiveFeed', () => () => null);
 jest.mock('../components/ui/PairPicker', () => ({ onChange }) => <button id="pick" onClick={() => onChange('ETHUSDT')} />);
@@ -74,4 +78,31 @@ test('picking another coin switches the page symbol', () => {
   render();
   act(() => [...container.querySelectorAll('ul[aria-label="Other coins"] a')].find((a) => a.textContent.startsWith('SOL')).click());
   expect(title()).toContain('SOLUSDT');
+});
+
+const has = (t) => container.textContent.includes(t);
+
+test('an unchecked panel disappears and stays hidden after a remount', () => {
+  localStorage.setItem('tm:v1:anon:liquidation.panels', JSON.stringify({ related: false, faq: false }));
+  render();
+  expect(has('Related tools')).toBe(false);
+  expect(has('About these numbers')).toBe(false);
+  expect(has('Liquidation heatmaps of other coins')).toBe(true);
+  act(() => root.unmount());
+  root = createRoot(container);
+  render();
+  expect(has('Related tools')).toBe(false);
+});
+
+test('the map close button hides it and the stored flag brings it back', () => {
+  render();
+  act(() => container.querySelector('#liqmap').click());
+  expect(container.querySelector('#liqmap')).toBeNull();
+  let setBack;
+  const Probe = () => { setBack = usePanels().setPanel; return null; };
+  const probe = createRoot(document.createElement('div'));
+  act(() => probe.render(<Probe />));
+  act(() => setBack('liqMap', true)); // what ticking the Display checkbox does
+  act(() => probe.unmount());
+  expect(container.querySelector('#liqmap')).not.toBeNull();
 });

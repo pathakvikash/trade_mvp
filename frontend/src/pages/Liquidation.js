@@ -18,6 +18,7 @@ import PairPicker from '../components/ui/PairPicker';
 import RelatedTools from '../components/liquidation/RelatedTools';
 import OtherCoinsGrid from '../components/liquidation/OtherCoinsGrid';
 import LiqFaq from '../components/liquidation/LiqFaq';
+import { usePanels } from '../components/liquidation/heatView';
 import { FUT } from '../components/liquidation/shared';
 
 const SYMBOL_RE = /^[A-Z0-9]{2,20}USDT$/;
@@ -37,6 +38,7 @@ const Liquidation = () => {
     .slice(0, 20)
     .map((r) => r.symbol), [ov.data, symbol]);
   const pickOther = (s) => { setSymbol(s); document.getElementById('liq-heatmap')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); };
+  const { panels } = usePanels();
   const [detail, setDetail] = useState(false); // drawer open state is per visit, not persisted
   const closeDetail = useCallback(() => setDetail(false), []);
   const pickCoin = (s) => { setSymbol(s); setDetail(true); };
@@ -56,21 +58,23 @@ const Liquidation = () => {
         </div>
       </div>
       <LiqHeat symbol={symbol} />
-      <PainField symbol={symbol} onOpenHeatmap={pickOther} />
-      <Summary data={data} error={error} />
-      <CoinTreemap bySymbol={data?.bySymbol} error={error} selected={symbol} onSelect={pickCoin} onHeatmap={setSymbol} />
-      <LiquidationHeatmap symbol={symbol} />
-      <LiqMap symbol={symbol} />
-      <Cvd symbol={symbol} />
-      <OrderBookHeatmap symbol={symbol} />
-      <LargeOrders symbol={symbol} />
-      <LiveFeed recent={data?.recent} error={error} />
-      <RelatedTools />
-      <section aria-labelledby="other-coins-h" className="space-y-2">
-        <h2 id="other-coins-h" className="text-sm font-semibold text-slate-200">Liquidation heatmaps of other coins</h2>
-        <OtherCoinsGrid symbols={others} onPick={pickOther} />
-      </section>
-      <LiqFaq />
+      {panels.painField && <PainField symbol={symbol} onOpenHeatmap={pickOther} />}
+      {panels.summary && <Summary data={data} error={error} />}
+      {panels.treemap && <CoinTreemap bySymbol={data?.bySymbol} error={error} selected={symbol} onSelect={pickCoin} onHeatmap={setSymbol} />}
+      {panels.realized && <LiquidationHeatmap symbol={symbol} />}
+      {panels.liqMap && <LiqMap symbol={symbol} />}
+      {panels.cvd && <Cvd symbol={symbol} />}
+      {panels.orderBook && <OrderBookHeatmap symbol={symbol} />}
+      {panels.largeOrders && <LargeOrders symbol={symbol} />}
+      {panels.feed && <LiveFeed recent={data?.recent} error={error} />}
+      {panels.related && <RelatedTools />}
+      {panels.otherCoins && (
+        <section aria-labelledby="other-coins-h" className="space-y-2">
+          <h2 id="other-coins-h" className="text-sm font-semibold text-slate-200">Liquidation heatmaps of other coins</h2>
+          <OtherCoinsGrid symbols={others} onPick={pickOther} />
+        </section>
+      )}
+      {panels.faq && <LiqFaq />}
       {detail && <CoinDetail symbol={symbol} bySymbol={data?.bySymbol} onClose={closeDetail} />}
     </div>
   );
