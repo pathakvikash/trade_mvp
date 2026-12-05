@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Panel from '../ui/Panel';
 import { fmtMarketPrice, fmtQty } from '../ui/fmt';
 import Skeleton from '../ui/Skeleton';
+import useFuturesStore from '../../store/futuresStore';
 
 const DEPTH = 14; // levels per side when the panel is not height-bound (below xl)
 const ROW_PX = 18; // one level: text-xs line (16px) + py-px
@@ -19,16 +20,22 @@ const withCum = (levels, n) => {
   });
 };
 
-const Row = ({ level, max, text, bar }) => (
+// primitive props so a book update re-renders only the rows whose level changed
+const Row = React.memo(({ price, size, cum, max, text, bar }) => (
   <div className="relative grid grid-cols-3 px-3 py-px text-xs tabular-nums">
-    <span className={`absolute inset-y-0 right-0 ${bar}`} style={{ width: `${(level.cum / max) * 100}%` }} aria-hidden="true" />
-    <span className={`relative ${text}`}>{fmtMarketPrice(level.price)}</span>
-    <span className="relative text-right text-slate-300">{fmtQty(level.size)}</span>
-    <span className="relative text-right text-slate-500">{fmtQty(level.cum)}</span>
+    <span className={`absolute inset-y-0 right-0 ${bar}`} style={{ width: `${(cum / max) * 100}%` }} aria-hidden="true" />
+    <span className={`relative ${text}`}>{fmtMarketPrice(price)}</span>
+    <span className="relative text-right text-slate-300">{fmtQty(size)}</span>
+    <span className="relative text-right text-slate-500">{fmtQty(cum)}</span>
   </div>
-);
+));
 
-const OrderBookPanel = ({ book, loading, className = '' }) => {
+// Reads its own slice of the futures store, so a book message re-renders this panel and nothing else on the page.
+// ready: the store is on this page's symbol (the page computes it).
+const OrderBookPanel = ({ ready = true, className = '' }) => {
+  const book = useFuturesStore((s) => s.book);
+  const failed = useFuturesStore((s) => !!s.error);
+  const loading = ready && !book && !failed;
   const boxRef = useRef(null);
   const [perSide, setPerSide] = useState(DEPTH);
 
@@ -81,7 +88,7 @@ const OrderBookPanel = ({ book, loading, className = '' }) => {
             {/* asks farthest first so the best ask sits next to the spread; spare height shows above the asks */}
             <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
               {[...asks].reverse().map((l) => (
-                <Row key={l.price} level={l} max={max} text="text-rose-400" bar="bg-rose-400/10" />
+                <Row key={l.price} {...l} max={max} text="text-rose-400" bar="bg-rose-400/10" />
               ))}
             </div>
             <div className="my-1 flex shrink-0 items-center justify-between border-y border-slate-800/80 px-3 py-1 text-[11px] tabular-nums text-slate-400">
@@ -93,7 +100,7 @@ const OrderBookPanel = ({ book, loading, className = '' }) => {
             </div>
             <div className="flex min-h-0 flex-1 flex-col justify-start overflow-hidden">
               {bids.map((l) => (
-                <Row key={l.price} level={l} max={max} text="text-emerald-400" bar="bg-emerald-400/10" />
+                <Row key={l.price} {...l} max={max} text="text-emerald-400" bar="bg-emerald-400/10" />
               ))}
             </div>
           </>
@@ -103,4 +110,4 @@ const OrderBookPanel = ({ book, loading, className = '' }) => {
   );
 };
 
-export default OrderBookPanel;
+export default React.memo(OrderBookPanel);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { API, authed, errText } from './api';
 
@@ -19,5 +19,5 @@ export default function usePortfolio(token) {
     }
   }, [token]);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  return useMemo(() => ({ ...state, reload }), [state, reload]); // stable for memoised children
 }

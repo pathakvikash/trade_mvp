@@ -6,6 +6,7 @@ import Trade from './Trade';
 jest.mock('react-router-dom', () => ({ useSearchParams: () => [new URLSearchParams(), () => {}], useNavigate: () => () => {} }), { virtual: true });
 jest.mock('axios', () => ({ __esModule: true, default: {} }));
 jest.mock('../lib/usePolling', () => ({ __esModule: true, default: () => ({ data: null, loading: false }) }));
+jest.mock('../lib/useOverview', () => ({ __esModule: true, default: () => ({ data: null, error: null }) }));
 jest.mock('../lib/usePortfolio', () => ({ __esModule: true, default: () => ({ balance: 0, trades: [], loading: false, reload() {} }) }));
 jest.mock('../lib/useFutures', () => ({ __esModule: true, default: () => ({ positions: [], orders: [] }) }));
 jest.mock('../lib/useStrategyOverlay', () => ({ __esModule: true, default: () => ({ overlays: [], markers: [], chip: null }) }));

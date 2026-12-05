@@ -7,7 +7,7 @@ function getSocket(namespace, opts = {}) {
   if (!sockets[namespace]) {
     const host = (process.env.REACT_APP_API_URL || '').replace(/\/+$/, '') || window.location.origin.replace(/:\d+$/, ':4000');
     sockets[namespace] = io(`${host}${namespace}`, {
-      autoConnect: true,
+      autoConnect: false, // nothing connects until start() below: pages that show no live data never open a socket
       transports: ['websocket', 'polling'],
       ...opts,
     });
@@ -15,8 +15,18 @@ function getSocket(namespace, opts = {}) {
   return sockets[namespace];
 }
 
-export const getMarketSocket = () => getSocket('/market');
-export const getFuturesSocket = () => getSocket('/futures');
+// The shared Manager is created with autoConnect:false, so each namespace socket is connected once, on first use.
+const started = new Set();
+const start = (ns) => {
+  const s = getSocket(ns);
+  if (!started.has(ns)) { started.add(ns); s.connect(); }
+  return s;
+};
+
+export const getMarketSocket = () => getSocket('/market'); // does not connect (the status chip only watches it)
+export const connectMarketSocket = () => start('/market'); // marketStore.initSocket(), when a page wants live prices
+export const getFuturesSocket = () => start('/futures'); // first futures subscribe
+const marketStarted = () => started.has('/market');
 
 // Authenticated namespace: caller connect()s / disconnect()s.
 // It gets its own Manager (forceNew): on the shared, auto-connecting Manager a new namespace
@@ -33,16 +43,15 @@ export const getAlertsSocket = (token) => {
 };
 
 // 'connected' | 'connecting' (first connect or auto-retrying) | 'disconnected' (gave up / closed on purpose)
+// | 'idle' (the default market socket has not been started: no page wanted live data yet)
+const initial = (s, own) => (s.connected ? 'connected' : own && !marketStarted() ? 'idle' : 'connecting');
 export function useSocketStatus(socket) {
-  const [status, setStatus] = useState(() => {
-    const s = socket || getMarketSocket();
-    return s.connected ? 'connected' : 'connecting';
-  });
+  const [status, setStatus] = useState(() => initial(socket || getMarketSocket(), !socket));
   useEffect(() => {
     const s = socket || getMarketSocket();
     const retry = () => setStatus(s.active === false ? 'disconnected' : 'connecting');
     const up = () => setStatus('connected');
-    setStatus(s.connected ? 'connected' : 'connecting');
+    setStatus(initial(s, !socket));
     s.on('connect', up);
     s.on('disconnect', retry);
     s.on('connect_error', retry);

@@ -10,6 +10,7 @@ const CHIP = {
 // Live / Reconnecting… / Offline for the shared market socket.
 const ConnectionChip = ({ socket }) => {
   const c = CHIP[useSocketStatus(socket)];
+  if (!c) return null; // idle: no live feed requested on this page
   return (
     <span role="status" className={`flex items-center gap-1.5 text-[11px] ${c.text}`} title={`Market feed: ${c.label}`}>
       <span className={`h-2 w-2 rounded-full ${c.dot}`} aria-hidden="true" />

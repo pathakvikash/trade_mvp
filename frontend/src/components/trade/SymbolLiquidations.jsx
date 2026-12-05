@@ -71,4 +71,4 @@ const SymbolLiquidations = ({ symbol, className = '' }) => {
   );
 };
 
-export default SymbolLiquidations;
+export default React.memo(SymbolLiquidations);

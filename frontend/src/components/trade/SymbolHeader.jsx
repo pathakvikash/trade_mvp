@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
+import useFuturesStore from '../../store/futuresStore';
+import Ticker from '../ui/Ticker';
 import { fmtCompact, fmtCountdown, fmtPct, fmtMarketPrice } from '../ui/fmt';
 
 const Stat = ({ label, children }) => (
@@ -9,11 +11,13 @@ const Stat = ({ label, children }) => (
 );
 
 // Symbol switcher + live stats. 24h high/low/volume come from the futures overview (shows -- until it is served).
-const SymbolHeader = ({ symbols, symbol, futuresSymbol, ready, candles, mark, overview, change: cgChange, onSymbol }) => {
+// Reads the live mark and last close from the futures store itself (null until the store is on futuresSymbol), so the page above does not re-render per tick.
+const SymbolHeader = ({ symbols, symbol, futuresSymbol, overview, change: cgChange, onSymbol }) => {
   const ov = overview.find((r) => r.symbol === futuresSymbol) || null;
-  const m = ready ? mark : null;
+  const m = useFuturesStore((s) => (s.symbol === futuresSymbol ? s.mark : null));
+  const lastClose = useFuturesStore((s) => (s.symbol === futuresSymbol && s.candles.length ? s.candles[s.candles.length - 1].close : null));
 
-  const last = ready && candles.length ? candles[candles.length - 1].close : m?.markPrice ?? ov?.lastPrice;
+  const last = lastClose ?? m?.markPrice ?? ov?.lastPrice;
   const tick = useRef({ sym: null, price: null, dir: 'up' });
   if (tick.current.sym !== futuresSymbol) tick.current = { sym: futuresSymbol, price: last ?? null, dir: 'up' };
   else if (last != null) {
@@ -22,12 +26,6 @@ const SymbolHeader = ({ symbols, symbol, futuresSymbol, ready, candles, mark, ov
   }
 
   const nextFunding = m?.nextFundingTime ?? ov?.nextFundingTime;
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!nextFunding) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [nextFunding]);
 
   const change = ov?.priceChangePercent ?? cgChange;
   const funding = m?.fundingRate ?? ov?.fundingRate;
@@ -56,7 +54,7 @@ const SymbolHeader = ({ symbols, symbol, futuresSymbol, ready, candles, mark, ov
         <Stat label="Funding / countdown">
           <span className={(funding ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{funding == null ? '--' : `${(funding * 100).toFixed(4)}%`}</span>
           <span className="text-slate-500"> / </span>
-          {nextFunding ? fmtCountdown(nextFunding - now) : '--'}
+          {nextFunding ? <Ticker render={(now) => fmtCountdown(nextFunding - now)} /> : '--'}
           {ov?.fundingIntervalHours ? <span className="text-slate-500"> ({ov.fundingIntervalHours}h)</span> : null}
         </Stat>
         <Stat label="24h high">{money(ov?.high)}</Stat>
@@ -67,4 +65,4 @@ const SymbolHeader = ({ symbols, symbol, futuresSymbol, ready, candles, mark, ov
   );
 };
 
-export default SymbolHeader;
+export default React.memo(SymbolHeader);

@@ -6,7 +6,8 @@ import useUserStore from '../../store/userStore';
 import useMarketStore from '../../store/marketStore';
 import { fmtTime, setTimeFormat } from '../ui/fmt';
 
-jest.mock('react-router-dom', () => ({ Link: ({ to, children, ...p }) => <a href={to} {...p}>{children}</a> }), { virtual: true });
+let mockLinkRenders = 0;
+jest.mock('react-router-dom', () => ({ Link: ({ to, children, ...p }) => { mockLinkRenders += 1; return <a href={to} {...p}>{children}</a>; } }), { virtual: true });
 jest.mock('../../lib/socket', () => ({ getMarketSocket: jest.fn() }));
 
 let container;
@@ -40,6 +41,19 @@ test('hidden when tickerBar is false; static when reduceMotion; no chip when fun
   render({ reduceMotion: true, fundingCountdown: false });
   expect(container.querySelector('.tm-marquee')).toBeNull();
   expect(container.textContent).not.toContain('Next funding');
+});
+
+test('the per-second funding countdown re-renders only its leaf, not the price list', () => {
+  jest.useFakeTimers();
+  try {
+    render({});
+    const text = () => container.textContent.match(/Next funding in (\d\d:\d\d:\d\d)/)[1];
+    const before = text();
+    const renders = mockLinkRenders;
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(text()).not.toBe(before);
+    expect(mockLinkRenders).toBe(renders);
+  } finally { jest.useRealTimers(); }
 });
 
 test('msToNextFunding lands on the next 00/08/16 UTC', () => {

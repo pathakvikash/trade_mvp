@@ -32,8 +32,9 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-const render = async () => {
-  await act(async () => { root.render(<SymbolLiquidations symbol="BTCUSDT" />); });
+// className: a re-render with new props (the component is memoised and its polled data comes from a mocked hook)
+const render = async (className = '') => {
+  await act(async () => { root.render(<SymbolLiquidations symbol="BTCUSDT" className={className} />); });
 };
 
 test('reads the store when it covers the symbol and does not poll', async () => {
@@ -74,6 +75,6 @@ test('shows a skeleton while loading and a notice when nothing was sampled', asy
   expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
 
   usePolling.mockReturnValue({ data: { events: [], since: 1 }, error: null, loading: false });
-  await render();
+  await render('again');
   expect(container.textContent).toContain('No liquidations sampled yet for BTC');
 });

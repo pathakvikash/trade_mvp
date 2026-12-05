@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getMarketSocket } from '../lib/socket';
+import { connectMarketSocket } from '../lib/socket';
 
 const useMarketStore = create((set) => ({
   marketData: [],
@@ -9,7 +9,7 @@ const useMarketStore = create((set) => ({
   setMarketData: (data) => set({ marketData: data, lastUpdate: Date.now() }),
 
   initSocket: () => {
-    const socket = getMarketSocket();
+    const socket = connectMarketSocket();
 
     const onConnect = () => set({ socketStatus: 'connected' });
     const onConnecting = () => set({ socketStatus: 'connecting' });

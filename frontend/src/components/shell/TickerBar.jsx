@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import useMarketStore from '../../store/marketStore';
 import useUserStore from '../../store/userStore';
+import Ticker from '../ui/Ticker';
 import { fmtCountdown, fmtPct, fmtMarketPrice } from '../ui/fmt';
 
 const FUNDING_MS = 8 * 3600 * 1000;
@@ -29,13 +30,6 @@ const TickerBar = () => {
   const prefs = user?.preferences || {};
   const marketData = useMarketStore((s) => s.marketData);
   const funding = prefs.fundingCountdown !== false;
-  const [left, setLeft] = useState(() => msToNextFunding(Date.now()));
-
-  useEffect(() => {
-    if (!funding) return undefined;
-    const id = setInterval(() => setLeft(msToNextFunding(Date.now())), 1000);
-    return () => clearInterval(id);
-  }, [funding]);
 
   if (!user || prefs.tickerBar === false) return null;
   const items = marketData.filter((c) => c?.symbol);
@@ -60,7 +54,7 @@ const TickerBar = () => {
       </div>
       {funding && (
         <span title={FUNDING_TIP} className="shrink-0 rounded-md border border-slate-800 bg-slate-950/60 px-2 py-0.5 tabular-nums text-slate-400">
-          Next funding in <span className="text-slate-200">{fmtCountdown(left)}</span>
+          Next funding in <span className="text-slate-200"><Ticker render={(now) => fmtCountdown(msToNextFunding(now))} /></span>
         </span>
       )}
     </div>

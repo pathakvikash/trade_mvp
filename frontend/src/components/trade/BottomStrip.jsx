@@ -260,4 +260,4 @@ const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSy
   );
 };
 
-export default BottomStrip;
+export default React.memo(BottomStrip);

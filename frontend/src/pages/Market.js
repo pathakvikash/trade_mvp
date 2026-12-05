@@ -91,9 +91,6 @@ const Market = () => {
             symbol={base}
             futuresSymbol={symbol}
             overview={rows || NO_ROWS}
-            ready={ready}
-            candles={candles}
-            mark={mark}
             onSymbol={(b) => select(`${b}USDT`)}
           />
 

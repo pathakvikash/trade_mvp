@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import usePolling from './usePolling';
 import { API, authed, errText } from './api';
@@ -36,7 +36,8 @@ export default function useFutures(token) {
     setRefreshKey((k) => k + 1);
   }, [loadConfig]);
 
-  return {
+  // memoised: Trade passes this object to memoised children
+  return useMemo(() => ({
     config,
     configError,
     positions: positions.data?.positions ?? [],
@@ -46,5 +47,5 @@ export default function useFutures(token) {
     loading: !!token && (positions.loading || orders.loading || (!config && !configError)),
     error: positions.error || orders.error ? errText(positions.error || orders.error) : null,
     reload,
-  };
+  }), [config, configError, positions.data, orders.data, positions.loading, orders.loading, positions.error, orders.error, token, reload]);
 }

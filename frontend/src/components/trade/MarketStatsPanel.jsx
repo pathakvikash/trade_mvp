@@ -2,14 +2,16 @@ import React from 'react';
 import Ticker from '../ui/Ticker';
 import Panel from '../ui/Panel';
 import KeyStats from './KeyStats';
+import useFuturesStore from '../../store/futuresStore';
 import { fmtCompact, fmtCountdown, fmtPct, fmtPrice, fmtUsd } from '../ui/fmt';
 
 const money = (v) => (v == null ? '--' : `$${fmtPrice(v)}`);
 const toneOf = (v) => (v == null ? undefined : v >= 0 ? 'text-emerald-400' : 'text-rose-400');
 
 // Stats for the selected perp, from the futures overview row plus the live mark. No extra requests.
-// row: overview entry for the symbol (or null); mark: futuresStore mark (or null until ready).
-const MarketStatsPanel = ({ row, mark, className = '' }) => {
+// row: overview entry for the symbol (or null); the live mark is read from futuresStore here (null until the store is on futuresSymbol).
+const MarketStatsPanel = ({ row, futuresSymbol, className = '' }) => {
+  const mark = useFuturesStore((s) => (s.symbol === futuresSymbol ? s.mark : null));
   const nextFunding = mark?.nextFundingTime ?? row?.nextFundingTime;
 
   const funding = mark?.fundingRate ?? row?.fundingRate;
@@ -34,4 +36,4 @@ const MarketStatsPanel = ({ row, mark, className = '' }) => {
   );
 };
 
-export default MarketStatsPanel;
+export default React.memo(MarketStatsPanel);

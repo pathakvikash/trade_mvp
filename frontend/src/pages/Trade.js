@@ -1,29 +1,27 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import usePersistedState, { oneOf } from '../lib/usePersistedState';
 import useUserStore from '../store/userStore';
 import useMarketStore from '../store/marketStore';
 import usePolling from '../lib/usePolling';
+import useOverview from '../lib/useOverview';
 import usePortfolio from '../lib/usePortfolio';
 import useFutures from '../lib/useFutures';
-import { buildChartLines, spotEntryFromTrades } from '../lib/chartLines';
 import { API, authed, errText } from '../lib/api';
 import { fmtPrice } from '../components/ui/fmt';
 import { FUT, coin as baseOf } from '../components/liquidation/shared';
 import useFuturesStore from '../store/futuresStore';
 import useAlertStore from '../store/alertStore';
 import useStrategyStore from '../store/strategyStore';
-import useStrategyOverlay from '../lib/useStrategyOverlay';
 import strategyTimeframe from '../lib/strategyTimeframe';
 import AgentLauncher from '../components/ai/AgentLauncher';
-import StrategyChip from '../components/ai/StrategyChip';
 import SegTabs from '../components/ui/SegTabs';
 import BottomSheet from '../components/ui/BottomSheet';
 import { useIsPhone } from '../lib/useMediaQuery';
 import { buildSymbols } from '../components/trade/SymbolCombobox';
 import SymbolHeader from '../components/trade/SymbolHeader';
-import MarketChartPanel from '../components/trade/MarketChartPanel';
+import LiveChartPanel from '../components/trade/LiveChartPanel';
 import OrderBookPanel from '../components/trade/OrderBookPanel';
 import TradesTapePanel from '../components/trade/TradesTapePanel';
 import OrderCard from '../components/trade/OrderCard';
@@ -89,7 +87,7 @@ const Trade = () => {
   const cg = useMemo(() => availableCoins.find((c) => c.symbol === symbol), [availableCoins, symbol]);
 
   const openOrders = usePolling(token ? `${API}/api/orders` : null, 5000, ordersKey, token);
-  const ov = usePolling(`${FUT}/overview`, 15000);
+  const ov = useOverview(15000); // one shared poll, also used by other components
   const overview = useMemo(() => (Array.isArray(ov.data) ? ov.data : []), [ov.data]);
   const ovRow = useMemo(() => overview.find((r) => r.symbol === futuresSymbol) || null, [overview, futuresSymbol]);
   // base symbol -> futures last price, for position P&L (overview covers the top-40 perps only)
@@ -99,10 +97,8 @@ const Trade = () => {
   const symbols = useMemo(() => {
     return buildSymbols(allSyms.data, overview, availableCoins.map((c) => c.symbol), symbol);
   }, [allSyms.data, overview, availableCoins, symbol]);
-  const candles = useFuturesStore((s) => s.candles);
-  const book = useFuturesStore((s) => s.book);
-  const mark = useFuturesStore((s) => s.mark);
-  const trades = useFuturesStore((s) => s.trades);
+  // candles / book / mark / trades are read by the components that show them (LiveChartPanel, OrderBookPanel,
+  // TradesTapePanel, SymbolHeader, MarketStatsPanel, OrderCard), never here: a socket message must not re-render this page.
   const interval = useFuturesStore((s) => s.interval);
   const futuresError = useFuturesStore((s) => s.error);
   const storeSymbol = useFuturesStore((s) => s.symbol);
@@ -115,7 +111,6 @@ const Trade = () => {
   }, [futuresSymbol, subscribe, defaultTf]);
   useEffect(() => unsubscribe, [unsubscribe]);
 
-  const overlay = useStrategyOverlay({ kind: 'perp', symbol: futuresSymbol, interval, candles });
   // 'Show on chart' from the dock: move the chart to the strategy's timeframe once, when it is set.
   const active = useStrategyStore((s) => s.active);
   useEffect(() => {
@@ -127,26 +122,14 @@ const Trade = () => {
 
   const ready = storeSymbol === futuresSymbol;
   const reloadSeq = useFuturesStore((s) => s.reloadSeq);
-const klineSource = useFuturesStore((s) => s.klineSource);
-  // Futures last price (last candle close, else mark); never the CoinGecko spot price.
-  const lastPrice = ready ? (candles.length ? candles[candles.length - 1].close : mark?.markPrice ?? null) : null;
+  const klineSource = useFuturesStore((s) => s.klineSource);
 
   const spotOrders = useMemo(() => (Array.isArray(openOrders.data?.orders) ? openOrders.data.orders : []), [openOrders.data]);
-  const lines = useMemo(
-    () => buildChartLines({
-      symbol: futuresSymbol,
-      positions: futures.positions,
-      futuresOrders: futures.orders,
-      spotOrders,
-      spotEntry: spotEntryFromTrades(account.trades, symbol),
-      mark: lastPrice,
-    }),
-    [futuresSymbol, symbol, futures.positions, futures.orders, spotOrders, account.trades, lastPrice]
-  );
 
   // Market: the server fills at its own mark price, so only {cryptoSymbol, type, amount} is sent. Limit adds
   // orderType + limitPrice and the server only reserves funds. The user always comes from the token.
-  const handleSubmit = async ({ type, amount, orderType = 'market', limitPrice }) => {
+  const reloadAccount = account.reload;
+  const handleSubmit = useCallback(async ({ type, amount, orderType = 'market', limitPrice }) => {
     setMessage({ type: '', text: '' });
     if (!token) {
       setMessage({ type: 'error', text: 'Please login to trade.' });
@@ -173,7 +156,7 @@ const klineSource = useFuturesStore((s) => s.klineSource);
           text: `${type === 'buy' ? 'Bought' : 'Sold'} ${f.amount} ${f.symbol} @ ${fmtPrice(f.price)}. Fee $${fmtPrice(f.fee)}. Balance $${fmtPrice(data.balance)}.`,
         });
       }
-      account.reload();
+      reloadAccount();
       return true;
     } catch (error) {
       console.error(error.message); // the axios error object carries the Authorization header
@@ -186,9 +169,9 @@ const klineSource = useFuturesStore((s) => s.klineSource);
       setIsSubmitting(false);
     }
     return false;
-  };
+  }, [token, symbol, navigate, reloadAccount]);
 
-  const handleCancel = async (id) => {
+  const handleCancel = useCallback(async (id) => {
     setCancelError('');
     setCancellingId(id);
     try {
@@ -199,63 +182,54 @@ const klineSource = useFuturesStore((s) => s.klineSource);
     } finally {
       setCancellingId(null);
       setOrdersKey((k) => k + 1); // also corrects the list after a 409 (already filled)
-      account.reload();
+      reloadAccount();
     }
-  };
+  }, [token, reloadAccount]);
 
-  const onSymbol = (s) => {
+  const onSymbol = useCallback((s) => {
     setStoredSymbol(s);
     setSearchParams({ symbol: s, ...(view === 'alerts' ? { alerts: '1' } : {}) }, { replace: true });
-  };
+  }, [setStoredSymbol, setSearchParams, view]);
 
-  const orderProps = {
+  // Stable props for the memoised children. OrderCard adds the live price itself, so coin carries only the symbol.
+  const coin = useMemo(() => ({ symbol }), [symbol]);
+  const orderProps = useMemo(() => ({
     spot: {
-      coin: { symbol, price: lastPrice },
-      symbols,
-      overview,
-      onSymbol,
-      balance: account.balance,
-      balanceLoading: account.loading,
-      onSubmit: handleSubmit,
-      message,
-      isSubmitting,
+      coin, symbols, overview, onSymbol, balance: account.balance, balanceLoading: account.loading, onSubmit: handleSubmit, message, isSubmitting,
     },
-    futures: { coin: { symbol, price: lastPrice }, symbols, overview, onSymbol, token, futures, account },
-  };
+    futures: { coin, symbols, overview, onSymbol, token, futures, account },
+  }), [coin, symbols, overview, onSymbol, account, handleSubmit, message, isSubmitting, token, futures]);
+  const stripOrders = useMemo(() => ({
+    rows: spotOrders,
+    loading: openOrders.loading,
+    fetching: !!openOrders.fetching,
+    error: cancelError || (openOrders.error ? errText(openOrders.error) : ''),
+    cancellingId,
+    onCancel: handleCancel,
+  }), [spotOrders, openOrders.loading, openOrders.fetching, openOrders.error, cancelError, cancellingId, handleCancel]);
   const strip = (extra) => (
-    <BottomStrip
-      symbol={futuresSymbol}
-      account={account}
-      futures={futures}
-      prices={prices}
-      orders={{
-        rows: Array.isArray(openOrders.data?.orders) ? openOrders.data.orders : [],
-        loading: openOrders.loading,
-        fetching: !!openOrders.fetching,
-        error: cancelError || (openOrders.error ? errText(openOrders.error) : ''),
-        cancellingId,
-        onCancel: handleCancel,
-      }}
-      {...extra}
-    />
+    <BottomStrip symbol={futuresSymbol} account={account} futures={futures} prices={prices} orders={stripOrders} {...extra} />
   );
+  const onRetry = useCallback(() => subscribe(futuresSymbol, interval), [subscribe, futuresSymbol, interval]);
+  const headerExtra = useMemo(() => <AgentLauncher kind="perp" symbol={futuresSymbol} page="trade" interval={interval} />, [futuresSymbol, interval]);
+  // Everything LiveChartPanel needs besides the live candles (it reads those itself).
+  const chartProps = {
+    symbol, futuresSymbol, view, onView, alertsSymbol: futuresSymbol, liqSymbol: futuresSymbol, unread, interval, onInterval: setTimeframe,
+    positions: futures.positions, futuresOrders: futures.orders, spotOrders, accountTrades: account.trades,
+    klineSource, reloadSeq, error: futuresError, ready, onRetry,
+  };
 
   if (phone) {
-    const chartProps = {
-      ticker: symbol, view, onView, alertsSymbol: futuresSymbol, liqSymbol: futuresSymbol, unread, interval, onInterval: setTimeframe,
-      candles, klineSource, lines, overlays: overlay.overlays, markers: overlay.markers, strategyChip: <StrategyChip chip={overlay.chip} />,
-      reloadSeq, error: futuresError, ready, onRetry: () => subscribe(futuresSymbol, interval),
-    };
     const btn = 'focus-ring min-h-[44px] flex-1 rounded-lg text-sm font-semibold text-slate-950';
     return (
       <div className="flex flex-col gap-2 pb-24">
-        <SymbolHeader symbols={symbols} symbol={symbol} overview={overview} change={cg?.change} futuresSymbol={futuresSymbol} ready={ready} candles={candles} mark={mark} onSymbol={onSymbol} />
-        <MarketChartPanel mobile className="h-[max(320px,58svh)] max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0" {...chartProps} />
+        <SymbolHeader symbols={symbols} symbol={symbol} overview={overview} change={cg?.change} futuresSymbol={futuresSymbol} onSymbol={onSymbol} />
+        <LiveChartPanel mobile className="h-[max(320px,58svh)] max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0" {...chartProps} />
         <div className="hide-scrollbar -mx-1 overflow-x-auto px-1">
           <SegTabs tabs={PHONE_TABS} active={phoneTab} onChange={setPhoneTab} label="Trading panels" className="[&_button]:min-h-[44px] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-3" />
         </div>
-        {phoneTab === 'book' && <OrderBookPanel className="h-[360px]" book={book} loading={ready && !book && !futuresError} />}
-        {phoneTab === 'trades' && <TradesTapePanel className="h-[360px]" trades={trades} loading={ready && !futuresError && trades.length === 0} />}
+        {phoneTab === 'book' && <OrderBookPanel className="h-[360px]" ready={ready} />}
+        {phoneTab === 'trades' && <TradesTapePanel className="h-[360px]" ready={ready} />}
         <div className={STRIP_TABS.includes(phoneTab) ? '' : 'hidden'}>{strip({ panelTab: STRIP_TABS.includes(phoneTab) ? phoneTab : 'positions' })}</div>
 
         <div data-testid="trade-action-bar" className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-slate-800 bg-[#070b14]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
@@ -280,34 +254,14 @@ const klineSource = useFuturesStore((s) => s.klineSource);
         overview={overview}
         change={cg?.change}
         futuresSymbol={futuresSymbol}
-        ready={ready}
-        candles={candles}
-        mark={mark}
         onSymbol={onSymbol}
       />
 
       <div className="grid gap-3 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_280px_300px] xl:grid-rows-[minmax(0,1fr)_minmax(140px,32%)]">
-        <MarketChartPanel
+        <LiveChartPanel
           className="h-[420px] xl:col-start-1 xl:row-start-1 xl:h-auto xl:min-h-0"
-          ticker={symbol}
-          view={view}
-          onView={onView}
-          alertsSymbol={futuresSymbol}
-          liqSymbol={futuresSymbol}
-          unread={unread}
-          interval={interval}
-          onInterval={setTimeframe}
-          candles={candles}
-          klineSource={klineSource}
-          lines={lines}
-          overlays={overlay.overlays}
-          markers={overlay.markers}
-          strategyChip={<StrategyChip chip={overlay.chip} />}
-          headerExtra={<AgentLauncher kind="perp" symbol={futuresSymbol} page="trade" interval={interval} />}
-          reloadSeq={reloadSeq}
-          error={futuresError}
-          ready={ready}
-          onRetry={() => subscribe(futuresSymbol, interval)}
+          headerExtra={headerExtra}
+          {...chartProps}
         />
 
         <SegTabs tabs={MOBILE_TABS} active={mobileTab} onChange={setMobileTab} label="Trading panels" className="xl:hidden" />
@@ -315,10 +269,9 @@ const klineSource = useFuturesStore((s) => s.klineSource);
         <div className={`${mobileTab === 'order' ? 'hidden xl:flex' : 'flex'} min-h-0 flex-col gap-3 xl:col-start-2 xl:row-span-2 xl:row-start-1`}>
           <OrderBookPanel
             className={`${show('book')} xl:min-h-0 xl:flex-[3_1_0]`}
-            book={book}
-            loading={ready && !book && !futuresError}
+            ready={ready}
           />
-          <TradesTapePanel className={`${show('trades')} flex-1 xl:min-h-0 xl:flex-[2_1_0]`} trades={trades} loading={ready && !futuresError && trades.length === 0} />
+          <TradesTapePanel className={`${show('trades')} flex-1 xl:min-h-0 xl:flex-[2_1_0]`} ready={ready} />
         </div>
 
         <div className={`${mobileTab === 'order' ? 'flex' : 'hidden xl:flex'} min-h-0 min-w-0 flex-col gap-3 xl:col-start-3 xl:row-span-2 xl:row-start-1`}>
@@ -327,7 +280,7 @@ const klineSource = useFuturesStore((s) => s.klineSource);
             className="xl:max-h-[75%] xl:min-h-[200px] xl:flex-[0_1_auto] xl:overflow-y-auto"
             {...orderProps}
           />
-          <MarketStatsPanel className="xl:min-h-0 xl:flex-[0_1_auto] xl:overflow-y-auto" row={ovRow} mark={ready ? mark : null} />
+          <MarketStatsPanel className="xl:min-h-0 xl:flex-[0_1_auto] xl:overflow-y-auto" row={ovRow} futuresSymbol={futuresSymbol} />
           <SymbolLiquidations className="min-h-[160px] flex-1 xl:min-h-[110px] xl:[@media(max-height:760px)]:hidden" symbol={futuresSymbol} />
         </div>
 

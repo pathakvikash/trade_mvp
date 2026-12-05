@@ -462,4 +462,4 @@ const PositionsTable = ({ positions = [], prices = {}, loading = false, config =
   );
 };
 
-export default PositionsTable;
+export default React.memo(PositionsTable);

@@ -2,6 +2,7 @@ import React from 'react';
 import Panel from '../ui/Panel';
 import { fmtMarketPrice, fmtQty } from '../ui/fmt';
 import Skeleton from '../ui/Skeleton';
+import useFuturesStore from '../../store/futuresStore';
 
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour12: false });
 
@@ -26,7 +27,11 @@ const Row = React.memo(({ t }) => (
   </div>
 ));
 
-const TradesTapePanel = ({ trades, loading, className = '' }) => (
+// Reads its own slice of the futures store (see OrderBookPanel); ready = the store is on this page's symbol.
+const TradesTapePanel = ({ ready = true, className = '' }) => {
+  const trades = useFuturesStore((s) => s.trades);
+  const loading = useFuturesStore((s) => ready && !s.error && s.trades.length === 0);
+  return (
   <Panel title="Trades" className={className} bodyClassName="relative min-h-[220px] xl:min-h-0 p-0">
     {trades.length === 0 ? (
       loading ? (
@@ -45,6 +50,7 @@ const TradesTapePanel = ({ trades, loading, className = '' }) => (
       </div>
     )}
   </Panel>
-);
+  );
+};
 
-export default TradesTapePanel;
+export default React.memo(TradesTapePanel);

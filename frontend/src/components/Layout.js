@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import Toasts from './alerts/Toasts';
-import AgentDock from './ai/AgentDock';
 import TickerBar from './shell/TickerBar';
 import OrreryStrip from './shell/OrreryStrip';
 import useApplyPreferences from '../lib/useApplyPreferences';
@@ -15,6 +14,7 @@ import useUserStore from '../store/userStore';
 import useAlertStore from '../store/alertStore';
 import useAgentStore from '../store/agentStore';
 import useStrategyStore from '../store/strategyStore';
+const AgentDock = lazy(() => import('./ai/AgentDock')); // out of the initial chunk; open state lives in agentStore, so mounting late loses nothing
 
 const Layout = () => {
   const [collapsed, setCollapsed] = usePersistedState('sidebar.collapsed', false, { validate: (v) => typeof v === 'boolean' });
@@ -69,7 +69,7 @@ const Layout = () => {
         </main>
       </div>
       {token && <Toasts />}
-      {token && <AgentDock />}
+      {token && <Suspense fallback={null}><AgentDock /></Suspense>}
     </div>
   );
 };

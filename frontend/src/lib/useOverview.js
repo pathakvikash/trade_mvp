@@ -4,7 +4,6 @@ import { API } from './apiBase';
 
 // One shared poll of /futures/overview for every component that wants it: a single in-flight request, the interval of the
 // shortest active subscriber, idle when nobody subscribes or the tab is hidden. Keeps the old data reference when a reply is identical.
-// NOTE (Trade.js owner): Trade still polls /futures/overview itself every 15 s; switching it to `useOverview(15000)` removes the duplicate.
 const URL = `${API}/api/market/futures/overview`;
 const subs = new Map(); // token -> interval ms
 const listeners = new Set();
