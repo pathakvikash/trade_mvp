@@ -13,7 +13,7 @@ const LegendFab = ({ max }) => {
   useEscLayer(open, () => setOpen(false));
   const known = Number.isFinite(max) && max > 0;
   return (
-    <div className="fixed bottom-4 right-4 z-30 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
       {open && (
         <div id="liq-legend" role="region" aria-label="Heatmap legend" className="w-72 max-w-full rounded-lg border border-slate-700 bg-slate-950/95 p-3 text-xs leading-relaxed text-slate-300 shadow-lg">
           <div className="flex items-center justify-between">

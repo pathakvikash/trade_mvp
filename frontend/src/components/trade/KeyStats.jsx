@@ -6,7 +6,7 @@ const KeyStats = ({ items }) => (
     {items.map(({ label, value, tone = 'text-slate-200' }) => (
       <div key={label} className="min-w-0">
         <dt className="truncate text-[10px] uppercase tracking-wider text-slate-500">{label}</dt>
-        <dd className={`truncate text-xs font-medium tabular-nums ${tone}`} title={String(value)}>{value}</dd>
+        <dd className={`truncate text-xs font-medium tabular-nums ${tone}`} title={typeof value === 'string' ? value : undefined}>{value}</dd>
       </div>
     ))}
   </dl>

@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import useUserStore from '../../store/userStore';
 import useAgentStore from '../../store/agentStore';
 import { API, authed } from '../../lib/api';
-import AgentChat from './AgentChat';
 import StrategyList from './StrategyList';
+const AgentChat = lazy(() => import('./AgentChat')); // the chat is only needed once the drawer is opened on the chat tab
 
 const FOCUSABLE = 'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
@@ -71,18 +71,18 @@ const AgentDock = () => {
       role="dialog"
       aria-label="AI analyst"
       onKeyDown={onKeyDown}
-      className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-slate-800 bg-[#070b14] text-slate-200 shadow-2xl sm:w-[420px]"
+      className="fixed inset-0 z-[65] flex h-dvh w-full flex-col border-l pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] sm:inset-y-0 sm:h-auto sm:left-auto sm:right-0 sm:z-50 border-slate-800 bg-[#070b14] text-slate-200 shadow-2xl sm:w-[420px]"
     >
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-1 sm:py-2">
         <div role="tablist" aria-label="AI analyst" className="flex gap-1">
           {[['chat', 'Chat'], ['strategies', 'Strategies']].map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={`focus-ring rounded-md px-2 py-1 text-sm font-medium ${tab === id ? 'bg-slate-800 text-cyan-300' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
+              className={`focus-ring min-h-[44px] rounded-md px-3 py-1 text-sm font-medium sm:min-h-0 sm:px-2 ${tab === id ? 'bg-slate-800 text-cyan-300' : 'text-slate-400 hover:text-slate-200'}`}>{label}</button>
           ))}
         </div>
-        <button type="button" aria-label="Close AI analyst" onClick={close} className="focus-ring rounded-md px-2 py-1 text-slate-400 hover:text-slate-100">✕</button>
+        <button type="button" aria-label="Close AI analyst" onClick={close} className="focus-ring -mr-2 inline-flex h-11 min-w-[44px] items-center justify-center gap-1 rounded-md px-2 text-slate-300 hover:text-slate-100 sm:h-auto sm:min-w-0 sm:py-1 sm:text-slate-400"><span className="text-xs sm:hidden" aria-hidden="true">Close</span>✕</button>
       </div>
-      {tab === 'chat' ? <><History /><AgentChat /></> : <div className="min-h-0 flex-1 overflow-y-auto"><StrategyList /></div>}
+      {tab === 'chat' ? <><History /><Suspense fallback={<div className="flex-1" aria-busy="true" />}><AgentChat /></Suspense></> : <div className="min-h-0 flex-1 overflow-y-auto"><StrategyList /></div>}
     </div>
   );
 };

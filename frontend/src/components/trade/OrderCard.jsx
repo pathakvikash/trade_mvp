@@ -13,14 +13,14 @@ const legacy = () => {
 
 // One Order panel with a Spot | Futures switch (choice remembered). Spot = TradeForm (props passed through);
 // Futures = FuturesForm. The parent keys this by symbol so switching symbols resets both forms.
-const OrderCard = ({ spot, futures, className = '' }) => {
+const OrderCard = ({ spot, futures, className = '', initialSide }) => {
   const [mode, pick] = usePersistedState('trade.mode', legacy(), { validate: oneOf('spot', 'futures') });
   const header = <SegTabs tabs={MODES} active={mode} onChange={pick} label="Market type" className="mb-3 -ml-2" />;
-  if (mode === 'spot') return <TradeForm {...spot} className={className} header={header} />;
+  if (mode === 'spot') return <TradeForm {...spot} className={className} header={header} initialSide={initialSide} />;
   return (
     <Panel title="Order" className={`h-fit ${className}`} right={<PaperBadge />}>
       {header}
-      <FuturesForm {...futures} />
+      <FuturesForm {...futures} initialSide={initialSide} />
     </Panel>
   );
 };

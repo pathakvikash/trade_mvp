@@ -3,11 +3,11 @@ import axios from 'axios';
 import Panel from '../ui/Panel';
 import Skeleton from '../ui/Skeleton';
 import Spinner from '../ui/Spinner';
-import usePolling from '../../lib/usePolling';
+import useOverview from '../../lib/useOverview';
 import { API, authed, errText } from '../../lib/api';
 import useUserStore from '../../store/userStore';
 import useAlertStore from '../../store/alertStore';
-import { FUT, fmtTime } from '../liquidation/shared';
+import { fmtTime } from '../liquidation/shared';
 import { NOT_CONFIGURED, aiError, useAiConfigured } from '../ai/CopilotPanel';
 import { METRICS, describeAlert, emptyForm, validateAlert } from './alertLogic';
 
@@ -53,7 +53,7 @@ const AlertsPanel = ({ symbol }) => {
   const token = useUserStore((s) => s.token);
   const { alerts, events, loaded, error } = useAlertStore();
   const { load, create, patch, remove, clearUnread } = useAlertStore.getState();
-  const { data: overview } = usePolling(`${FUT}/overview`, 60000);
+  const { data: overview } = useOverview(60000);
   const symbols = useMemo(() => (Array.isArray(overview) ? overview.map((r) => r.symbol).sort() : []), [overview]);
   const [configured, setConfigured] = useAiConfigured();
 

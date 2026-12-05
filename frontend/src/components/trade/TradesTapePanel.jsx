@@ -5,6 +5,27 @@ import Skeleton from '../ui/Skeleton';
 
 const time = (ts) => new Date(ts).toLocaleTimeString([], { hour12: false });
 
+// Rows are keyed by trade content (+ an occurrence count for identical prints) so a batch added at the front does not re-key every row.
+const withKeys = (trades) => {
+  const seen = new Map();
+  return trades.map((t) => {
+    const k = `${t.ts}|${t.price}|${t.qty}|${t.side}`;
+    const n = seen.get(k) || 0;
+    seen.set(k, n + 1);
+    return { t, key: n ? `${k}#${n}` : k };
+  });
+};
+
+const Row = React.memo(({ t }) => (
+  <div className="grid grid-cols-3 px-3 py-px text-xs tabular-nums">
+    <span className={t.side === 'buy' ? 'text-emerald-400' : 'text-rose-400'}>
+      <span aria-hidden="true">{t.side === 'buy' ? '▲' : '▼'} </span><span className="sr-only">{t.side === 'buy' ? 'buy' : 'sell'} </span>{fmtMarketPrice(t.price)}
+    </span>
+    <span className="text-right text-slate-300">{fmtQty(t.qty)}</span>
+    <span className="text-right text-slate-500">{time(t.ts)}</span>
+  </div>
+));
+
 const TradesTapePanel = ({ trades, loading, className = '' }) => (
   <Panel title="Trades" className={className} bodyClassName="relative min-h-[220px] xl:min-h-0 p-0">
     {trades.length === 0 ? (
@@ -20,15 +41,7 @@ const TradesTapePanel = ({ trades, loading, className = '' }) => (
           <span className="text-right">Size</span>
           <span className="text-right">Time</span>
         </div>
-        {trades.map((t, i) => (
-          <div key={i} className="grid grid-cols-3 px-3 py-px text-xs tabular-nums">
-            <span className={t.side === 'buy' ? 'text-emerald-400' : 'text-rose-400'}>
-              <span aria-hidden="true">{t.side === 'buy' ? '▲' : '▼'} </span><span className="sr-only">{t.side === 'buy' ? 'buy' : 'sell'} </span>{fmtMarketPrice(t.price)}
-            </span>
-            <span className="text-right text-slate-300">{fmtQty(t.qty)}</span>
-            <span className="text-right text-slate-500">{time(t.ts)}</span>
-          </div>
-        ))}
+        {withKeys(trades).map(({ t, key }) => <Row key={key} t={t} />)}
       </div>
     )}
   </Panel>

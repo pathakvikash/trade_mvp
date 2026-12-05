@@ -5,7 +5,7 @@ import { hasEscLayer } from './escLayers';
 // (zoom, series and crosshair survive; lightweight-charts autoSize refits). No portal.
 // Route changes unmount the page, so the effect cleanup is the "auto-off on navigation".
 // `!` modifiers beat the panel's own responsive height classes. Backdrop is z-40; a dock at z-50 sits above.
-export const MAX_CLASS = '!fixed !inset-0 sm:!inset-2 !z-40 !h-auto !min-h-0 !bg-slate-950 shadow-2xl';
+export const MAX_CLASS = '!fixed !inset-0 sm:!inset-2 !z-40 !h-auto !min-h-0 !bg-slate-950 shadow-2xl !pl-[env(safe-area-inset-left)] !pr-[env(safe-area-inset-right)] !pt-[env(safe-area-inset-top)] !pb-[env(safe-area-inset-bottom)] sm:!p-0';
 
 // Panels maximised right now: <html> scroll is locked while any is, and restored to '' only when the last one exits
 // (per-hook "restore the previous value" left it stuck at 'hidden' when two exited out of order).

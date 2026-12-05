@@ -16,10 +16,19 @@ const startTf = (pref) => readPersisted('trade.timeframe', validTf(pref) ? pref 
 
 const empty = { candles: [], book: null, mark: null, trades: [], liquidations: [], since: null, error: null, interval: '1m', reloadSeq: 0, klineSource: null };
 
-const mergeCandles = (a, b) => {
+export const mergeCandles = (a, b) => {
   const byTime = new Map();
   [...a, ...b].forEach((c) => byTime.set(c.time, c));
   return [...byTime.values()].sort((x, y) => x.time - y.time).slice(-MAX_CANDLES);
+};
+
+// Live 1m ticks: replace the last candle or append (O(1) vs the full merge); anything else falls back to mergeCandles.
+export const mergeTick = (candles, tick) => {
+  const last = candles[candles.length - 1];
+  if (!last) return [tick];
+  if (tick.time === last.time) return [...candles.slice(0, -1), tick];
+  if (tick.time > last.time) return [...candles, tick].slice(-MAX_CANDLES);
+  return mergeCandles(candles, [tick]);
 };
 
 const liqKey = (e) => `${e.ts}|${e.price}|${e.qty}|${e.side}`;
@@ -55,7 +64,7 @@ const useFuturesStore = create((set, get) => {
     socket.on('futures:kline', forCurrent((k) => {
       const { symbol: _s, ...tick } = k;
       const { interval, candles } = get();
-      if (interval === '1m') return set({ candles: mergeCandles(candles, [tick]) });
+      if (interval === '1m') return set({ candles: mergeTick(candles, tick) });
       // ponytail: the socket only streams 1m, so live volume on higher timeframes lags until the next REST refetch
       const r = foldTick(candles, tick, INTERVAL_SEC[interval]);
       if (r.refetch) get().reloadKlines();

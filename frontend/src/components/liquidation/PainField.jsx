@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import usePersistedState from '../../lib/usePersistedState';
 import usePolling from '../../lib/usePolling';
+import useInView from '../../lib/useInView';
 import ScrollArea from '../ui/ScrollArea';
 import { LoadingBlock } from '../ui/Skeleton';
 import { Updating } from '../ui/Spinner';
@@ -106,8 +107,8 @@ const LevelCard = ({ title, tone, l, touch }) => (
 );
 
 // Levels per window come from the existing /liqheat endpoint (cached 60 s server side), for the selected coin only.
-const PainDetail = ({ symbol, win, row, onOpenHeatmap }) => {
-  const heats = PAIN_WINDOWS.map((w) => usePolling(`${FUT}/liqheat/${symbol}?range=${w}`, 120000)); // eslint-disable-line react-hooks/rules-of-hooks
+const PainDetail = ({ symbol, win, row, onOpenHeatmap, paused }) => {
+  const heats = PAIN_WINDOWS.map((w) => usePolling(`${FUT}/liqheat/${symbol}?range=${w}`, 120000, undefined, undefined, false, paused)); // eslint-disable-line react-hooks/rules-of-hooks
   const byWin = {};
   PAIN_WINDOWS.forEach((w, i) => { if (heats[i].data?.cols > 0) byWin[w] = levelsOf(heats[i].data); });
   const cur = heats[PAIN_WINDOWS.indexOf(win)].data;
@@ -224,9 +225,10 @@ const PainField = ({ symbol, onOpenHeatmap = () => {} }) => {
   const [selected, setSelected] = useState(symbol);
   const [hover, setHover] = useState('');
   const [tick, setTick] = useState(0);
+  const [vis, inView] = useInView();
   useEffect(() => setSelected(symbol), [symbol]); // the page's coin is the default pick
 
-  const { data, error, loading, fetching } = usePolling(`${FUT}/maxpain?window=${win}&top=${top}`, 60000, tick, undefined, true);
+  const { data, error, loading, fetching } = usePolling(`${FUT}/maxpain?window=${win}&top=${top}`, 60000, tick, undefined, true, !inView);
   const all = useMemo(() => data?.rows || [], [data]);
   const rows = useMemo(() => {
     const s = q.trim().toUpperCase();
@@ -242,63 +244,65 @@ const PainField = ({ symbol, onOpenHeatmap = () => {} }) => {
     : stale ? <Pill tone="warn">Stale</Pill> : data.skipped > 0 ? <Pill tone="warn">Partial</Pill> : <Pill>Live</Pill>;
 
   return (
-    <Panel
-      id="liq-max-pain"
-      title="Liquidation max pain: pain field"
-      right={(
-        <div className="flex flex-wrap items-center gap-2">
-          {status}
-          {fetching && <Updating />}
-          <button type="button" onClick={() => setTick((t) => t + 1)} className="focus-ring min-h-[44px] rounded-md border border-slate-700 px-3 text-xs text-slate-300 md:min-h-[32px]">Refresh</button>
-          <StatPopover label="About pain field" trigger="FAQ" className="focus-ring min-h-[44px] rounded-md border border-slate-700 px-3 text-xs text-slate-300 md:min-h-[32px]">
-            <div className="max-h-72 space-y-2 overflow-y-auto">{FAQ.map(([a, b]) => <p key={a}><strong className="text-slate-100">{a}</strong> {b}</p>)}</div>
-          </StatPopover>
-        </div>
-      )}
-    >
-      <div className="space-y-3">
-        <p className="text-xs text-amber-400">{NOTE}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Window" className="inline-flex gap-0.5">
-            {PAIN_WINDOWS.map((w) => <button key={w} type="button" aria-pressed={win === w} onClick={() => setWin(w)} className={chip(win === w)}>{w}</button>)}
+    <div ref={vis}>
+      <Panel
+        id="liq-max-pain"
+        title="Liquidation max pain: pain field"
+        right={(
+          <div className="flex flex-wrap items-center gap-2">
+            {status}
+            {fetching && <Updating />}
+            <button type="button" onClick={() => setTick((t) => t + 1)} className="focus-ring min-h-[44px] rounded-md border border-slate-700 px-3 text-xs text-slate-300 md:min-h-[32px]">Refresh</button>
+            <StatPopover label="About pain field" trigger="FAQ" className="focus-ring min-h-[44px] rounded-md border border-slate-700 px-3 text-xs text-slate-300 md:min-h-[32px]">
+              <div className="max-h-72 space-y-2 overflow-y-auto">{FAQ.map(([a, b]) => <p key={a}><strong className="text-slate-100">{a}</strong> {b}</p>)}</div>
+            </StatPopover>
           </div>
-          <label className="text-xs text-slate-400">
-            <span className="sr-only">Number of coins</span>
-            <select aria-label="Number of coins" value={top} onChange={(e) => setTop(Number(e.target.value))} className="focus-ring min-h-[44px] rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 md:min-h-[32px]">
-              {TOPS.map((n) => <option key={n} value={n}>Top {n}</option>)}
-            </select>
-          </label>
-          <input type="search" aria-label="Filter coins" placeholder="Search coin" value={q} onChange={(e) => setQ(e.target.value)} className="focus-ring min-h-[44px] w-32 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 md:min-h-[32px]" />
-          <div role="group" aria-label="Axis" className="inline-flex gap-0.5">
-            <button type="button" aria-pressed={axis === 'pct'} onClick={() => setAxis('pct')} className={chip(axis === 'pct')}>Distance %</button>
-            <button type="button" aria-pressed={axis === 'sigma'} onClick={() => setAxis('sigma')} className={chip(axis === 'sigma')}>Volatility sigma</button>
-          </div>
-        </div>
-
-        {error && !data ? (
-          <Notice tone="error">{error?.response?.status === 503 ? 'Binance futures data is unavailable from this server.' : 'Max pain data is unavailable right now. Retrying.'}</Notice>
-        ) : !data ? (
-          <LoadingBlock height={320} label="Computing pain levels for the top coins. The first load can take a while." />
-        ) : (
-          <>
-            {stale && <p role="status" className="text-xs text-amber-400">{data.stale ? 'Showing the last computed board while it refreshes.' : `Showing data from ${new Date(data.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: refresh failed, retrying.`}</p>}
-            {data.skipped > 0 && <p className="text-xs text-amber-400">Partial: {data.skipped} {data.skipped === 1 ? 'coin was' : 'coins were'} skipped (no data or no levels), {data.count} shown.</p>}
-            <Cards rows={all} />
-            <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={longOn} onClick={() => setLong((v) => !v)} className={toggle(longOn)}>Long pain</button>
-              <button type="button" aria-pressed={shortOn} onClick={() => setShort((v) => !v)} className={toggle(shortOn)}>Short pain</button>
-              <button type="button" aria-pressed={critOnly} onClick={() => setCrit((v) => !v)} className={toggle(critOnly)}>Critical only (within 1%)</button>
-            </div>
-            {nodes.length ? <Field nodes={nodes} xMax={xMax} axis={axis} selected={selected} onSelect={setSelected} onHover={setHover} /> : <Notice>No levels match these filters.</Notice>}
-            <p className="min-h-[1rem] text-xs text-slate-400" aria-live="polite">{hover || 'Bubble size is the estimated liquidation value. Shaded band: within 1% of price.'}{axis === 'sigma' && noSigma > 0 ? ` ${noSigma} without enough candle history are not drawn.` : ''}</p>
-            <h3 className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Coins</h3>
-            {tableRows.length ? <CoinTable rows={tableRows} selected={selected} onSelect={setSelected} /> : <Notice>No coin matches the search.</Notice>}
-          </>
         )}
-        <PainDetail key={selected} symbol={selected} win={win} row={selRow} onOpenHeatmap={onOpenHeatmap} />
-        <p className="text-[11px] text-slate-500">Each coin costs about two exchange requests per minute while cached data is fresh. Window sigma uses the candles of the chosen window.</p>
-      </div>
-    </Panel>
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-amber-400">{NOTE}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Window" className="inline-flex gap-0.5">
+              {PAIN_WINDOWS.map((w) => <button key={w} type="button" aria-pressed={win === w} onClick={() => setWin(w)} className={chip(win === w)}>{w}</button>)}
+            </div>
+            <label className="text-xs text-slate-400">
+              <span className="sr-only">Number of coins</span>
+              <select aria-label="Number of coins" value={top} onChange={(e) => setTop(Number(e.target.value))} className="focus-ring min-h-[44px] rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 md:min-h-[32px]">
+                {TOPS.map((n) => <option key={n} value={n}>Top {n}</option>)}
+              </select>
+            </label>
+            <input type="search" aria-label="Filter coins" placeholder="Search coin" value={q} onChange={(e) => setQ(e.target.value)} className="focus-ring min-h-[44px] w-32 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-200 md:min-h-[32px]" />
+            <div role="group" aria-label="Axis" className="inline-flex gap-0.5">
+              <button type="button" aria-pressed={axis === 'pct'} onClick={() => setAxis('pct')} className={chip(axis === 'pct')}>Distance %</button>
+              <button type="button" aria-pressed={axis === 'sigma'} onClick={() => setAxis('sigma')} className={chip(axis === 'sigma')}>Volatility sigma</button>
+            </div>
+          </div>
+
+          {error && !data ? (
+            <Notice tone="error">{error?.response?.status === 503 ? 'Binance futures data is unavailable from this server.' : 'Max pain data is unavailable right now. Retrying.'}</Notice>
+          ) : !data ? (
+            <LoadingBlock height={320} label="Computing pain levels for the top coins. The first load can take a while." />
+          ) : (
+            <>
+              {stale && <p role="status" className="text-xs text-amber-400">{data.stale ? 'Showing the last computed board while it refreshes.' : `Showing data from ${new Date(data.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: refresh failed, retrying.`}</p>}
+              {data.skipped > 0 && <p className="text-xs text-amber-400">Partial: {data.skipped} {data.skipped === 1 ? 'coin was' : 'coins were'} skipped (no data or no levels), {data.count} shown.</p>}
+              <Cards rows={all} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={longOn} onClick={() => setLong((v) => !v)} className={toggle(longOn)}>Long pain</button>
+                <button type="button" aria-pressed={shortOn} onClick={() => setShort((v) => !v)} className={toggle(shortOn)}>Short pain</button>
+                <button type="button" aria-pressed={critOnly} onClick={() => setCrit((v) => !v)} className={toggle(critOnly)}>Critical only (within 1%)</button>
+              </div>
+              {nodes.length ? <Field nodes={nodes} xMax={xMax} axis={axis} selected={selected} onSelect={setSelected} onHover={setHover} /> : <Notice>No levels match these filters.</Notice>}
+              <p className="min-h-[1rem] text-xs text-slate-400" aria-live="polite">{hover || 'Bubble size is the estimated liquidation value. Shaded band: within 1% of price.'}{axis === 'sigma' && noSigma > 0 ? ` ${noSigma} without enough candle history are not drawn.` : ''}</p>
+              <h3 className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Coins</h3>
+              {tableRows.length ? <CoinTable rows={tableRows} selected={selected} onSelect={setSelected} /> : <Notice>No coin matches the search.</Notice>}
+            </>
+          )}
+          <PainDetail key={selected} symbol={selected} win={win} row={selRow} onOpenHeatmap={onOpenHeatmap} paused={!inView} />
+          <p className="text-[11px] text-slate-500">Each coin costs about two exchange requests per minute while cached data is fresh. Window sigma uses the candles of the chosen window.</p>
+        </div>
+      </Panel>
+    </div>
   );
 };
 

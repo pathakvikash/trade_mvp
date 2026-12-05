@@ -1,5 +1,5 @@
 import { bandText, fmtDur, imbalanceLabel, liveStatus, scaleCells, statCards, validLayers, DEFAULT_LAYERS } from './obh';
-import { drawObh, pointAt } from './obhDraw';
+import { drawObh, obhBitmap, pointAt } from './obhDraw';
 import { obhFixture } from './obhFixture';
 
 test('fmtDur: how long a wall has stood', () => {
@@ -57,18 +57,19 @@ test('liveStatus and layer validation', () => {
 
 test('drawObh paints heat cells above the colour range floor, tags, bubbles and candles; pointAt inverts the maps', () => {
   const d = obhFixture();
-  const calls = { fillRect: 0, arc: 0, text: [] };
-  const ctx = new Proxy({}, { get: (t, k) => (k === 'fillRect' ? () => { calls.fillRect += 1; } : k === 'arc' ? () => { calls.arc += 1; } : k === 'fillText' ? (s) => calls.text.push(s) : k === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true });
+  const calls = { fillRect: 0, arc: 0, drawImage: 0, text: [] };
+  const ctx = new Proxy({}, { get: (t, k) => (k === 'fillRect' ? () => { calls.fillRect += 1; } : k === 'arc' ? () => { calls.arc += 1; } : k === 'drawImage' ? () => { calls.drawImage += 1; } : k === 'fillText' ? (s) => calls.text.push(s) : k === 'measureText' ? () => ({ width: 40 }) : () => {}), set: () => true });
   const base = { d, cells: d.cells, max: d.max, palette: 'viridis', range: [0, 100], view: { k: 1, ox: 0, oy: 0 }, layers: { candles: true, line: true, walls: true, trades: true }, candles: [{ time: d.t0 / 1000, open: 101, close: 102, high: 103, low: 100, volume: 5 }], ivMs: 60e3, sub: 'none' };
   drawObh(ctx, 600, 380, base);
-  const nonEmpty = d.cells.filter((v) => v > 0).length;
-  expect(calls.fillRect).toBeGreaterThanOrEqual(nonEmpty + 1); // cells + one candle body (+ tags)
+  expect(calls.drawImage).toBe(1); // the whole heat grid is one scaled bitmap, not a fillRect per cell
+  expect(calls.fillRect).toBeGreaterThanOrEqual(1); // one candle body (+ tags)
   expect(calls.arc).toBe(d.trades.length);
   expect(calls.text.some((s) => s.startsWith('Bid wall'))).toBe(true);
   const first = calls.fillRect;
-  Object.assign(calls, { fillRect: 0, arc: 0, text: [] });
+  Object.assign(calls, { fillRect: 0, arc: 0, drawImage: 0, text: [] });
   drawObh(ctx, 600, 380, { ...base, range: [50, 100], layers: { candles: false, line: false, walls: false, trades: false } });
   expect(calls.fillRect).toBeLessThan(first);
+  expect(calls.drawImage).toBe(1);
   expect(calls.arc).toBe(0);
   expect(calls.text.some((s) => s.startsWith('Bid wall'))).toBe(false);
   const p = pointAt(d, { k: 1, ox: 0, oy: 0 }, 0.5, 0.5);
@@ -76,4 +77,31 @@ test('drawObh paints heat cells above the colour range floor, tags, bubbles and 
   expect(p.col).toBe(Math.floor(d.cols / 2));
   expect(p.price).toBeCloseTo(d.priceMin + 0.5 * d.priceStep * d.rows, 5);
   expect(pointAt(d, { k: 2, ox: 0.5, oy: 0 }, 0, 0).t).toBeCloseTo(d.t0 + 0.5 * d.cols * d.colMs, 3);
+});
+
+describe('obhBitmap cache', () => {
+  let spy;
+  beforeEach(() => {
+    const cx = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: () => {} };
+    spy = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(cx);
+  });
+  afterEach(() => spy.mockRestore());
+
+  test('same data, palette and range reuse one bitmap; any change rebuilds', () => {
+    const d = obhFixture();
+    const a = obhBitmap(d, d.cells, 0, d.max, 'viridis');
+    expect(obhBitmap(d, d.cells, 0, d.max, 'viridis')).toBe(a);
+    expect(obhBitmap(d, d.cells, 0, d.max, 'inferno')).not.toBe(a);
+    const b = obhBitmap(d, d.cells, 0, d.max, 'viridis');
+    expect(obhBitmap(d, d.cells, 5, d.max, 'viridis')).not.toBe(b);
+    expect(obhBitmap(d, d.cells, 0, d.max / 2, 'viridis')).not.toBe(b);
+    const fresh = Float64Array.from(d.cells);
+    expect(obhBitmap(d, fresh, 0, d.max, 'viridis')).not.toBe(b);
+  });
+
+  test('bitmap is one pixel per cell', () => {
+    const d = obhFixture();
+    const c = obhBitmap(d, d.cells, 0, d.max, 'viridis');
+    expect([c.width, c.height]).toEqual([d.cols, d.rows]);
+  });
 });

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import usePersistedState, { oneOf } from '../../lib/usePersistedState';
 import usePolling from '../../lib/usePolling';
+import useInView, { pollMs } from '../../lib/useInView';
 import useMaximize from '../ui/useMaximize';
 import { MaximizeBackdrop } from '../ui/MaximizeButton';
 import { LoadingBlock } from '../ui/Skeleton';
@@ -31,11 +32,13 @@ const OrderBookHeatmap = ({ symbol }) => {
   const m = useMaximize();
   const plotRef = useRef(null);
   const shot = useRef(null);
+  const [vis, inView] = useInView();
+  const paused = !inView && !m.max; // a maximized panel is fixed over the page, so its wrapper's position says nothing about visibility
 
-  const { data, error, loading, fetching } = usePolling(`${ORDERFLOW}/heatmap/${symbol}?grid=${grid}&band=${band}`, 5000, refreshKey || undefined, undefined, true);
+  const { data, error, loading, fetching } = usePolling(`${ORDERFLOW}/heatmap/${symbol}?grid=${grid}&band=${band}`, pollMs(5000), refreshKey || undefined, undefined, true, paused);
   const ok = !!data && data.symbol === symbol && data.cols > 0 && !!data.book;
   // candles come from the existing futures klines route (cached server side), not from the collector
-  const kl = usePolling(ok && layers.candles ? `${KLINES}/${symbol}?interval=${interval}&limit=150` : null, 15000);
+  const kl = usePolling(ok && layers.candles ? `${KLINES}/${symbol}?interval=${interval}&limit=150` : null, 15000, undefined, undefined, false, paused);
   const candles = Array.isArray(kl.data) ? kl.data : null;
   const ivMs = INTERVALS.find((i) => i.id === interval).ms;
   const zoom = useZoomPan(plotRef, { axes: 'xy', resetKey: `${symbol}|${grid}`, enabled: ok });
@@ -60,7 +63,7 @@ const OrderBookHeatmap = ({ symbol }) => {
   };
 
   return (
-    <>
+    <div ref={vis}>
       <MaximizeBackdrop max={m.max} onClose={m.exit} />
       <Panel
         id="order-book-heatmap"
@@ -98,7 +101,7 @@ const OrderBookHeatmap = ({ symbol }) => {
         )}
         <ObhExplainer />
       </Panel>
-    </>
+    </div>
   );
 };
 

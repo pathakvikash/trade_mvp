@@ -27,7 +27,7 @@ export const LiqChip = ({ liq }) => {
   else if (liq.loading) text = 'Loading liquidation levels…';
   else text = `Est. liq levels · estimated model${liq.source ? ` · source: ${liq.source}` : ''}`;
   return (
-    <div className="pointer-events-none absolute left-2 top-5 z-10 max-w-[calc(100%-5rem)] text-[10px] text-slate-500" role="status">
+    <div className="pointer-events-none absolute left-2 top-5 z-10 max-sm:bottom-14 max-sm:top-auto max-w-[calc(100%-5rem)] text-[10px] text-slate-500" role="status">
       {text}{note && <span className="hidden sm:inline"> · {note}</span>}
     </div>
   );

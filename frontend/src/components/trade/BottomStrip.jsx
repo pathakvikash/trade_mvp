@@ -167,8 +167,10 @@ export const OpenOrdersTable = ({ spot = [], futures = [], loading, cancellingId
 
 // Real paper-trading data: `account` is usePortfolio() (balance, holdings, trades); `prices` maps base symbol -> last
 // futures price (P&L shows -- when the symbol is outside the overview).
-const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSymbol, className = '' }) => {
-  const [tab, setTab] = usePersistedState('trade.bottomTab', 'positions', { validate: oneOf(...TAB_DEFS.map((t) => t.id)) });
+// panelTab (phones): the page's own tab row picks the table, so this strip shows no tabs of its own and grows with its content.
+const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSymbol, panelTab, className = '' }) => {
+  const [storedTab, setTab] = usePersistedState('trade.bottomTab', 'positions', { validate: oneOf(...TAB_DEFS.map((t) => t.id)) });
+  const tab = panelTab || storedTab;
   const token = useUserStore((s) => s.token);
   const [fCancelling, setFCancelling] = useState(null);
   const [fCancelErr, setFCancelErr] = useState('');
@@ -209,11 +211,11 @@ const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSy
   // Copilot stays mounted (hidden) so a billed brief survives tab switches. Wide tables scroll inside their own
   // overflow-x-auto wrapper; the body never scrolls sideways, or the tabs and summary would slide out of view.
   return (
-    <Panel className={`${tab === 'copilot' ? 'h-96' : 'h-72'} xl:h-auto xl:min-h-0 ${className}`} bodyClassName={`min-h-0 p-3 pt-2 ${tab === 'copilot' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto overflow-x-hidden'}`}>
+    <Panel className={`${panelTab ? (tab === 'copilot' ? 'h-[60svh]' : 'h-auto min-h-[160px]') : tab === 'copilot' ? 'h-96' : 'h-72'} xl:h-auto xl:min-h-0 ${className}`} bodyClassName={`min-h-0 p-3 pt-2 ${tab === 'copilot' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto overflow-x-hidden'}`}>
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         {/* scrolls sideways on phones instead of clipping 'AI Copilot' */}
         <div className="hide-scrollbar -ml-2 flex min-w-0 items-center gap-2 overflow-x-auto">
-          <SegTabs tabs={tabs} active={tab} onChange={setTab} label="Account tables" className="[&_button]:shrink-0 [&_button]:whitespace-nowrap" />
+          {!panelTab && <SegTabs tabs={tabs} active={tab} onChange={setTab} label="Account tables" className="[&_button]:shrink-0 [&_button]:whitespace-nowrap" />}
           {tab !== 'copilot' && <Updating show={isFetching} />}
         </div>
         {tab !== 'copilot' && err && (

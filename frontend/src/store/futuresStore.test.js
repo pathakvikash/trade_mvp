@@ -1,5 +1,5 @@
 import axios from 'axios';
-import useFuturesStore from './futuresStore';
+import useFuturesStore, { mergeTick } from './futuresStore';
 
 jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn() } }));
 const mockHandlers = {};
@@ -102,4 +102,27 @@ test('klineSource is null without the header', async () => {
   useFuturesStore.getState().unsubscribe();
   await useFuturesStore.getState().subscribe('XRPUSDT');
   expect(useFuturesStore.getState().klineSource).toBeNull();
+});
+
+describe('mergeTick', () => {
+  const base = [candle(60, 1), candle(120, 2)];
+  test('same time replaces the last candle without touching the input', () => {
+    const out = mergeTick(base, candle(120, 9));
+    expect(out.map((c) => c.close)).toEqual([1, 9]);
+    expect(base[1].close).toBe(2);
+  });
+  test('newer time appends and caps at 1500', () => {
+    expect(mergeTick(base, candle(180, 3)).map((c) => c.time)).toEqual([60, 120, 180]);
+    const big = Array.from({ length: 1500 }, (_, i) => candle(i, i));
+    const out = mergeTick(big, candle(1500, 0));
+    expect(out).toHaveLength(1500);
+    expect(out[0].time).toBe(1);
+  });
+  test('out-of-order tick falls back to a deduped sorted merge', () => {
+    expect(mergeTick(base, candle(90, 5)).map((c) => c.time)).toEqual([60, 90, 120]);
+    expect(mergeTick(base, candle(60, 7)).map((c) => c.close)).toEqual([7, 2]);
+  });
+  test('empty series starts with the tick', () => {
+    expect(mergeTick([], candle(60, 1))).toHaveLength(1);
+  });
 });

@@ -63,11 +63,11 @@ const Row = ({ label, children, tone = 'text-slate-100' }) => (
 
 // Futures order form. coin = { symbol (base), price }, futures = useFutures(), account = usePortfolio(); the parent
 // keys this by symbol so switching symbols resets it. Previews mirror the server maths; the server is authoritative.
-const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account }) => {
+const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account, initialSide = 'buy' }) => {
   const sym = coin?.symbol || '';
   const config = futures?.config;
   const balance = account?.balance;
-  const [side, setSide] = useState('long');
+  const [side, setSide] = useState(initialSide === 'sell' ? 'short' : 'long');
   // Settings defaults (order type, leverage) apply until the user picks here; those picks are persisted and win.
   const prefs = useUserStore((st) => st.user?.preferences);
   const defLev = Number.isInteger(prefs?.defaultLeverage) && prefs.defaultLeverage >= 1 ? prefs.defaultLeverage : 10;

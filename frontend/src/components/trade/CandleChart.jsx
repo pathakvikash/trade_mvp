@@ -50,7 +50,7 @@ function heatMaps(chart, candle, cs, d) {
   return xOf && yOf ? { xOf, yOf } : null;
 }
 
-const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, markers, strategyChip, heat }) => {
+const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, markers, strategyChip, heat, compact = false }) => {
   const el = useRef(null);
   const series = useRef(null); // { candle, volume }
   const count = useRef(0);
@@ -61,6 +61,8 @@ const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, m
   const hadMarkers = useRef(false);
   const byTime = useRef(new Map()); // time -> candle, for the crosshair readout
   const [hover, setHover] = useState(null);
+  const [full, setFull] = useState(false); // compact (phone) readout: tap to expand O/H/L/C/Vol
+  const compactRef = useRef(compact); // read once at creation: toggling needs a remount, which a symbol/timeframe change already does
   // Liquidation heat behind the candles: `heat` = { data, palette, lens, intensity, opacity } or absent. Repaints are rAF-throttled,
   // run only on a trigger (pan/zoom, resize, data/settings change, crosshair move = price-axis drags) and skip when the geometry is unchanged.
   const heatCanvas = useRef(null);
@@ -78,10 +80,10 @@ const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, m
       autoSize: true,
       // phones: a vertical drag on the chart scrolls the page; horizontal drags and pinch still pan/zoom the chart
       handleScroll: { vertTouchDrag: false },
-      layout: { background: { color: 'transparent' }, textColor: '#94a3b8', fontSize: 11 },
+      layout: { background: { color: 'transparent' }, textColor: '#94a3b8', fontSize: compactRef.current ? 12 : 11 },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(148, 163, 184, 0.08)' } },
       rightPriceScale: { borderColor: '#1e293b', scaleMargins: { top: 0.08, bottom: 0.25 } },
-      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false },
+      timeScale: { borderColor: '#1e293b', timeVisible: true, secondsVisible: false, ...(compactRef.current ? { rightOffset: 3, minBarSpacing: 3 } : {}) },
     });
     const candle = chart.addCandlestickSeries({
       upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false,
@@ -102,7 +104,7 @@ const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, m
       const ph = Math.floor(el.current.clientHeight - chart.timeScale().height());
       const maps = w > 0 && ph > 0 ? heatMaps(chart, candle, candlesRef.current, h.data) : null;
       const r = maps && heatRect(h.data, maps.xOf, maps.yOf, w, ph);
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2); // capped like liquidation/useCanvas
       const sig = r ? [w, ph, dpr, h.opacity, ...Object.values(r).map((v) => Math.round(v * 4))].join() : 'none';
       if (sig === lastSig.current) return;
       lastSig.current = sig;
@@ -241,15 +243,24 @@ const CandleChart = ({ candles, reloadSeq, label, lines, priceLines, overlays, m
     <div className="absolute inset-0">
       {heat && <canvas ref={heatCanvas} aria-hidden="true" data-testid="heat-canvas" className="pointer-events-none absolute left-0 top-0" />}
       <div ref={el} className="relative h-full w-full" role="img" aria-label={`${label}${last ? `, last close ${fmtMarketPrice(last.close)}` : ''}`} />
-      {shown && (
-        <div className="pointer-events-none absolute left-2 top-1 z-10 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-slate-400" aria-label="Candle OHLC">
+      {shown && (compact && !full ? (
+        <button type="button" onClick={() => setFull(true)} aria-label="Candle OHLC, tap for details" aria-expanded="false" className="focus-ring absolute left-1 top-1 z-10 flex min-h-[28px] items-center gap-1 rounded-md bg-slate-950/70 px-1.5 text-[11px] tabular-nums text-slate-400">
+          <span>C <b className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtMarketPrice(shown.close)}</b></span>
+          <span aria-hidden="true">▾</span>
+        </button>
+      ) : (
+        <div
+          className={`${compact ? 'left-1 max-w-[calc(100%-4.5rem)] rounded-md bg-slate-950/80 px-1.5 py-0.5' : 'pointer-events-none left-2'} absolute top-1 z-10 flex flex-wrap gap-x-3 text-[11px] tabular-nums text-slate-400`}
+          aria-label="Candle OHLC"
+          {...(compact ? { role: 'button', tabIndex: 0, onClick: () => setFull(false), 'aria-expanded': 'true' } : {})}
+        >
           <span>O <b className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtMarketPrice(shown.open)}</b></span>
           <span>H <b className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtMarketPrice(shown.high)}</b></span>
           <span>L <b className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtMarketPrice(shown.low)}</b></span>
           <span>C <b className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtMarketPrice(shown.close)}</b></span>
           <span>Vol <b className="text-slate-300">{fmtCompact(shown.volume)}</b></span>
         </div>
-      )}
+      ))}
       {strategyChip && <div className="absolute bottom-1 left-2 z-10 max-w-[calc(100%-1rem)]">{strategyChip}</div>}
     </div>
   );

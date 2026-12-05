@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import Panel from '../ui/Panel';
+import Ticker from '../ui/Ticker';
 import useUserStore from '../../store/userStore';
 import { API, authed, errStatus, errText } from '../../lib/api';
 
@@ -121,7 +122,6 @@ const CopilotPanel = ({ symbol, className = '' }) => {
   // Results are kept per symbol so an in-flight paid request still lands (and shows) if the symbol changes meanwhile.
   const [briefs, setBriefs] = useState({});
   const [busyMap, setBusyMap] = useState({}); // sym -> start time (ms) while generating, else false
-  const [now, setNow] = useState(() => Date.now());
   const [errState, setErrState] = useState(null); // { sym, msg }
   const [q, setQ] = useState('');
   const [askMap, setAskMap] = useState({}); // sym -> question in flight, else false
@@ -135,15 +135,6 @@ const CopilotPanel = ({ symbol, className = '' }) => {
   const err = errState?.sym === symbol ? errState.msg : null;
   const askErr = askErrState?.sym === symbol ? askErrState.msg : null;
   const off = configured === false;
-
-  // Live elapsed counter: ticks only while a brief is generating.
-  useEffect(() => {
-    if (!busy) return undefined;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [busy]);
-  const elapsed = busy ? Math.max(0, Math.floor((now - started) / 1000)) : 0;
 
   const fail = (e, set) => {
     const r = aiError(e);
@@ -199,7 +190,7 @@ const CopilotPanel = ({ symbol, className = '' }) => {
       bodyClassName="min-h-0 overflow-y-auto overscroll-contain p-3"
       right={
         <Btn onClick={generate} disabled={busy} aria-busy={busy}>
-          {busy ? <><Spinner />{`Analyzing live data… ${elapsed}s`}</> : b ? 'Refresh' : 'Generate brief'}
+          {busy ? <><Spinner /><Ticker render={(now) => `Analyzing live data… ${Math.max(0, Math.floor((now - started) / 1000))}s`} /></> : b ? 'Refresh' : 'Generate brief'}
         </Btn>
       }
     >

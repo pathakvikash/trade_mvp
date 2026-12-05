@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import Ticker from '../ui/Ticker';
 import Panel from '../ui/Panel';
 import KeyStats from './KeyStats';
 import { fmtCompact, fmtCountdown, fmtPct, fmtPrice, fmtUsd } from '../ui/fmt';
@@ -10,12 +11,6 @@ const toneOf = (v) => (v == null ? undefined : v >= 0 ? 'text-emerald-400' : 'te
 // row: overview entry for the symbol (or null); mark: futuresStore mark (or null until ready).
 const MarketStatsPanel = ({ row, mark, className = '' }) => {
   const nextFunding = mark?.nextFundingTime ?? row?.nextFundingTime;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!nextFunding) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [nextFunding]);
 
   const funding = mark?.fundingRate ?? row?.fundingRate;
   const markPx = mark?.markPrice ?? row?.markPrice;
@@ -27,7 +22,7 @@ const MarketStatsPanel = ({ row, mark, className = '' }) => {
       <KeyStats
         items={[
           { label: 'Funding rate', value: funding == null ? '--' : `${(funding * 100).toFixed(4)}%`, tone: toneOf(funding) },
-          { label: 'Next funding', value: nextFunding ? fmtCountdown(nextFunding - now) : '--' },
+          { label: 'Next funding', value: nextFunding ? <Ticker render={(now) => fmtCountdown(nextFunding - now)} /> : '--' },
           { label: 'Open interest', value: fmtUsd(row?.openInterestUsd) },
           { label: 'Mark vs index', value: fmtPct(premium, 3), tone: toneOf(premium) },
           { label: '24h high', value: money(row?.high) },

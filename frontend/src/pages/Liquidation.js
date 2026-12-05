@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import usePersistedState from '../lib/usePersistedState';
 import usePolling from '../lib/usePolling';
+import useOverview from '../lib/useOverview';
 import LiquidationHeatmap from '../components/LiquidationHeatmap';
 import Summary from '../components/liquidation/Summary';
 import CoinTreemap from '../components/liquidation/CoinTreemap';
@@ -31,7 +32,7 @@ const Liquidation = () => {
   const symbol = SYMBOL_RE.test(raw) ? raw : saved; // ?symbol= wins over the remembered pick
   const setSymbol = (s) => { setSaved(s); setParams({ symbol: s }); };
   // other coins for the grid: the 20 most traded perps (same overview the pair picker uses), minus the current one
-  const ov = usePolling(`${FUT}/overview`, 60000);
+  const ov = useOverview(60000);
   const others = useMemo(() => (Array.isArray(ov.data) ? ov.data : [])
     .filter((r) => r.symbol !== symbol && SYMBOL_RE.test(r.symbol))
     .sort((a, b) => (b.quoteVolume || 0) - (a.quoteVolume || 0))

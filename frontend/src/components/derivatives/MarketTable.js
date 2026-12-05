@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import Ticker from '../ui/Ticker';
 import usePersistedState from '../../lib/usePersistedState';
 import { Notice, Panel, SortTh, coin, fmtPct, fmtMarketPrice, fmtUsd, useSort } from '../liquidation/shared';
 import { fmtCountdown } from '../ui/fmt';
@@ -19,11 +20,6 @@ const cls = (v) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text
 
 const MarketTable = ({ rows, error, source, selected, onSelect }) => {
   const [q, setQ] = usePersistedState('derivatives.search', '', { validate: (v) => typeof v === 'string' && v.length <= 40 });
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
   const filtered = useMemo(() => {
     const t = q.trim().toUpperCase();
     return (rows || []).filter((r) => r.symbol.includes(t));
@@ -74,7 +70,7 @@ const MarketTable = ({ rows, error, source, selected, onSelect }) => {
                     {Number.isFinite(r.fundingRate) ? `${(r.fundingRate * 100).toFixed(4)}%` : '--'}
                     <span className="text-slate-500"> ({Number.isFinite(r.fundingRate) ? `${(r.fundingRate * (24 / (r.fundingIntervalHours || 8)) * 365 * 100).toFixed(1)}%` : '--'})</span>
                   </td>
-                  <td className="px-2 py-1 text-right text-slate-400">{fmtCountdown(r.nextFundingTime - now)}{r.fundingIntervalHours ? <span className="text-slate-500"> ({r.fundingIntervalHours}h)</span> : null}</td>
+                  <td className="px-2 py-1 text-right text-slate-400"><Ticker render={(now) => fmtCountdown(r.nextFundingTime - now)} />{r.fundingIntervalHours ? <span className="text-slate-500"> ({r.fundingIntervalHours}h)</span> : null}</td>
                   <td className="px-2 py-1 text-right text-slate-200">{fmtUsd(r.openInterestUsd)}</td>
                   <td className="px-2 py-1 text-right text-slate-400">{fmtUsd(r.quoteVolume)}</td>
                 </tr>

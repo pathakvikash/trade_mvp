@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import usePolling from '../../lib/usePolling';
+import useOverview from '../../lib/useOverview';
 import { API } from '../../lib/apiBase';
 import { fmtCompact, fmtPct } from './fmt';
 import { filterPairs } from './pairs';
@@ -24,7 +24,7 @@ const PairPicker = ({ value, onChange }) => {
   const input = useRef(null);
   const [syms, setSyms] = useState({ data: null, error: null, loading: false });
   const [alignRight, setAlignRight] = useState(false); // trigger in the right half of the viewport: anchor the popover to its right edge
-  const ov = usePolling(open ? `${FUT}/overview` : null, 30000);
+  const ov = useOverview(30000, open);
   const symbols = useMemo(() => (Array.isArray(syms.data) ? syms.data : []), [syms.data]);
   const vol = useMemo(() => new Map((Array.isArray(ov.data) ? ov.data : []).map((r) => [r.symbol, r])), [ov.data]);
   const list = useMemo(() => filterPairs(symbols, q, vol), [symbols, q, vol]);

@@ -5,6 +5,8 @@ import { getAlertsSocket } from '../lib/socket';
 import useUserStore from './userStore';
 
 let tid = 0;
+// At most two toasts on screen: a burst of triggers must not stack over the page (older ones are dropped, the events list keeps them).
+export const MAX_TOASTS = 2;
 
 // Short beep via WebAudio; a no-op where audio is unavailable (or blocked before a user gesture).
 const playBeep = () => {
@@ -71,7 +73,7 @@ const useAlertStore = create((set, get) => ({
       const id = ++tid;
       set((s) => ({
         unread: s.unread + 1,
-        toasts: toast ? [...s.toasts, { id, ...p }].slice(-3) : s.toasts,
+        toasts: toast ? [...s.toasts, { id, ...p }].slice(-MAX_TOASTS) : s.toasts,
         events: [{ _id: `live-${id}`, ...p }, ...s.events].slice(0, 50),
       }));
       if (!toast) return;

@@ -23,8 +23,8 @@ const Field = ({ id, label, ...props }) => (
 // Local form state; the parent keys this by coin so switching symbols resets it.
 // Market: the server fills at its own mark price, so no client price is sent. Limit: the user's limit price is sent and
 // the order waits (funds reserved) until the mark crosses it.
-const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, message, isSubmitting, balance, balanceLoading, className = '', header = null }) => {
-  const [side, setSide] = useState('buy');
+const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, message, isSubmitting, balance, balanceLoading, className = '', header = null, initialSide = 'buy' }) => {
+  const [side, setSide] = useState(initialSide === 'sell' ? 'sell' : 'buy');
   // The Settings default applies until the user picks a type here; that pick is persisted and wins from then on.
   const defType = useUserStore((st) => (st.user?.preferences?.defaultOrderType === 'limit' ? 'limit' : 'market'));
   const [orderType, setOrderType] = usePersistedState('trade.spot.orderType', defType, { validate: oneOf('market', 'limit') });

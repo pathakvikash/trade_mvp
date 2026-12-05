@@ -2,16 +2,22 @@ import React, { useMemo } from 'react';
 import Panel from '../ui/Panel';
 import Skeleton from '../ui/Skeleton';
 import usePolling from '../../lib/usePolling';
+import useFuturesStore from '../../store/futuresStore';
 import { FUT, Notice, coin } from '../liquidation/shared';
 import { fmtMarketPrice, fmtTime, fmtUsd } from '../ui/fmt';
 
 const LIMIT = 40;
 
-// Most recent sampled liquidations for one futures symbol (e.g. BTCUSDT), newest first, polled every 15s.
+// Most recent sampled liquidations for one futures symbol (e.g. BTCUSDT), newest first. They come from futuresStore (REST seed + socket
+// stream) when it is subscribed to this symbol; only if the store is on another symbol or failed to load do we poll the route every 15 s.
 // The feed is sampled server-side, so this is not a full liquidation history.
 const SymbolLiquidations = ({ symbol, className = '' }) => {
-  const { data, error } = usePolling(symbol ? `${FUT}/liquidations/${symbol}` : null, 15000);
-  const rows = useMemo(() => [...(data?.events || [])].sort((a, b) => b.ts - a.ts).slice(0, LIMIT), [data]);
+  const stored = useFuturesStore((s) => (symbol && s.symbol === symbol && !s.error ? (s.since == null ? 'loading' : s.liquidations) : null));
+  const polled = usePolling(symbol && !stored ? `${FUT}/liquidations/${symbol}` : null, 15000);
+  const events = Array.isArray(stored) ? stored : polled.data?.events;
+  const data = events ? { events } : null;
+  const error = polled.error;
+  const rows = useMemo(() => [...(events || [])].sort((a, b) => b.ts - a.ts).slice(0, LIMIT), [events]);
   const name = coin(symbol);
 
   let body;

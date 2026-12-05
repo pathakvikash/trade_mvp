@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import axios from 'axios';
@@ -76,4 +76,59 @@ describe('retry option', () => {
     expect(axios.get).toHaveBeenCalledTimes(1);
     act(() => root.unmount());
   });
+});
+
+describe('unchanged responses', () => {
+  const renders = { n: 0 };
+  const Counting = () => { out = usePolling('/x', 1000); useEffect(() => { renders.n += 1; }); return null; }; // commits, not calls: React may call the function once more before bailing out
+  beforeEach(() => { jest.useFakeTimers(); axios.get.mockReset(); renders.n = 0; });
+  afterEach(() => jest.useRealTimers());
+
+  test('a deep-equal reply keeps the data reference and does not re-render', async () => {
+    axios.get.mockImplementation(() => Promise.resolve({ data: { a: [1, 2] }, headers: {} }));
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<Counting />); });
+    const first = out.data;
+    const n = renders.n;
+    await act(async () => { jest.advanceTimersByTime(1100); });
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(out.data).toBe(first);
+    expect(renders.n).toBe(n);
+    axios.get.mockImplementation(() => Promise.resolve({ data: { a: [1, 3] }, headers: {} }));
+    await act(async () => { jest.advanceTimersByTime(1100); });
+    expect(out.data).not.toBe(first);
+    expect(out.data).toEqual({ a: [1, 3] });
+    act(() => root.unmount());
+  });
+
+  test('an equal reply after an error still clears the error', async () => {
+    axios.get.mockResolvedValueOnce({ data: [1], headers: {} }).mockRejectedValueOnce(new Error('x')).mockResolvedValue({ data: [1], headers: {} });
+    const root = createRoot(document.createElement('div'));
+    await act(async () => { root.render(<Counting />); });
+    const first = out.data;
+    await act(async () => { jest.advanceTimersByTime(1100); });
+    expect(out.error).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(1100); });
+    expect(out.error).toBeNull();
+    expect(out.data).toBe(first);
+    act(() => root.unmount());
+  });
+});
+
+test('paused keeps the data on screen, stops fetching, and resumes with an immediate fetch', async () => {
+  jest.useFakeTimers();
+  axios.get.mockReset();
+  axios.get.mockResolvedValue({ data: [1], headers: {} });
+  const Pausable = ({ paused }) => { out = usePolling('/x', 1000, undefined, undefined, false, paused); return null; };
+  const root = createRoot(document.createElement('div'));
+  await act(async () => { root.render(<Pausable paused={false} />); });
+  expect(axios.get).toHaveBeenCalledTimes(1);
+  await act(async () => { root.render(<Pausable paused />); });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(axios.get).toHaveBeenCalledTimes(1);
+  expect(out.data).toEqual([1]);
+  await act(async () => { root.render(<Pausable paused={false} />); });
+  expect(axios.get).toHaveBeenCalledTimes(2);
+  act(() => root.unmount());
+  jest.useRealTimers();
 });

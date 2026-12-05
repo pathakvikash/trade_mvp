@@ -14,7 +14,8 @@ const mockOverview = [
   { symbol: 'BTCUSDT', quoteVolume: 900 }, { symbol: 'ETHUSDT', quoteVolume: 800 }, { symbol: 'SOLUSDT', quoteVolume: 700 }, { symbol: 'BADCOIN', quoteVolume: 9999 },
   ...Array.from({ length: 25 }, (_, i) => ({ symbol: `C${i}USDT`, quoteVolume: i })),
 ];
-jest.mock('../lib/usePolling', () => ({ __esModule: true, default: (url) => ({ data: url && url.includes('/overview') ? mockOverview : null, error: null }) }));
+jest.mock('../lib/usePolling', () => ({ __esModule: true, default: () => ({ data: null, error: null }) }));
+jest.mock('../lib/useOverview', () => ({ __esModule: true, default: () => ({ data: mockOverview, error: null }) }));
 jest.mock('../components/LiquidationHeatmap', () => () => null);
 jest.mock('../components/liquidation/Summary', () => () => null);
 jest.mock('../components/liquidation/CoinTreemap', () => () => null);

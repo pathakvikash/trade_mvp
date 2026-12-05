@@ -34,22 +34,23 @@ const SymbolHeader = ({ symbols, symbol, futuresSymbol, ready, candles, mark, ov
   const money = (v) => (v == null ? '--' : `$${fmtMarketPrice(v)}`);
 
   return (
-    <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2.5 [@media(max-height:760px)]:gap-y-1 [@media(max-height:760px)]:py-1.5" aria-label="Market summary">
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+    <section className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2 sm:gap-y-2 sm:py-2.5 [@media(max-height:760px)]:gap-y-1 [@media(max-height:760px)]:py-1.5" aria-label="Market summary">
+      <div className="flex min-w-0 max-w-full items-center gap-x-3 gap-y-1 sm:flex-wrap">
         <select
           value={symbol}
           onChange={(e) => onSymbol(e.target.value)}
           aria-label="Symbol"
-          className="focus-ring rounded-lg border border-slate-700 bg-slate-900 py-1 pl-2 pr-1 text-sm font-semibold text-slate-100"
+          className="focus-ring min-h-[44px] rounded-lg border border-slate-700 bg-slate-900 py-1 pl-2 pr-1 text-sm font-semibold text-slate-100 sm:min-h-0"
         >
           {symbols.map((s) => <option key={s} value={s}>{s}USDT</option>)}
         </select>
         <div>
-          <div className={`text-xl font-semibold tabular-nums ${tick.current.dir === 'up' ? 'text-emerald-400' : 'text-rose-400'}`}>{money(last)}</div>
+          <div className={`text-lg font-semibold tabular-nums sm:text-xl ${tick.current.dir === 'up' ? 'text-emerald-400' : 'text-rose-400'}`}>{money(last)}</div>
         </div>
         <div className={`text-sm font-medium tabular-nums ${(change ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{fmtPct(change)}</div>
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+      {/* phones: one horizontally scrollable row instead of a wrapped block */}
+      <div className="hide-scrollbar flex w-full gap-x-5 overflow-x-auto sm:w-auto sm:flex-wrap sm:gap-y-1.5 [&>*]:shrink-0">
         <Stat label="Mark">{money(m?.markPrice ?? ov?.markPrice)}</Stat>
         <Stat label="Index">{money(m?.indexPrice ?? ov?.indexPrice)}</Stat>
         <Stat label="Funding / countdown">

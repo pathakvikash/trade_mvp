@@ -19,6 +19,8 @@ import strategyTimeframe from '../lib/strategyTimeframe';
 import AgentLauncher from '../components/ai/AgentLauncher';
 import StrategyChip from '../components/ai/StrategyChip';
 import SegTabs from '../components/ui/SegTabs';
+import BottomSheet from '../components/ui/BottomSheet';
+import { useIsPhone } from '../lib/useMediaQuery';
 import { buildSymbols } from '../components/trade/SymbolCombobox';
 import SymbolHeader from '../components/trade/SymbolHeader';
 import MarketChartPanel from '../components/trade/MarketChartPanel';
@@ -31,6 +33,12 @@ import SymbolLiquidations from '../components/trade/SymbolLiquidations';
 
 const TFS = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+// Phones (below md) get one panel at a time under the chart; the order form lives in a bottom sheet opened from the action bar.
+const PHONE_TABS = [
+  { id: 'book', label: 'Book' }, { id: 'trades', label: 'Trades' }, { id: 'positions', label: 'Positions' },
+  { id: 'orders', label: 'Orders' }, { id: 'history', label: 'History' }, { id: 'copilot', label: 'AI Copilot' },
+];
+const STRIP_TABS = ['positions', 'orders', 'history', 'copilot']; // served by BottomStrip, which stays mounted so a billed AI brief survives tab switches
 const MOBILE_TABS = [{ id: 'order', label: 'Order' }, { id: 'book', label: 'Book' }, { id: 'trades', label: 'Trades' }];
 
 // Below xl the page stacks and scrolls. At xl it fills the height under the header: the chart row and the
@@ -58,6 +66,9 @@ const Trade = () => {
   const onView = (v) => { setForceAlerts(false); setView(v); };
   const [storedSymbol, setStoredSymbol] = usePersistedState('trade.symbol', null, { validate: (v) => SYMBOL_RE.test(v) });
   const unread = useAlertStore((s) => s.unread);
+  const phone = useIsPhone();
+  const [phoneTab, setPhoneTab] = usePersistedState('trade.phoneTab', 'positions', { validate: oneOf(...PHONE_TABS.map((t) => t.id)) });
+  const [sheetSide, setSheetSide] = useState(null); // 'buy' | 'sell' while the order sheet is open
 
   const availableCoins = useMemo(
     () =>
@@ -197,6 +208,68 @@ const klineSource = useFuturesStore((s) => s.klineSource);
     setSearchParams({ symbol: s, ...(view === 'alerts' ? { alerts: '1' } : {}) }, { replace: true });
   };
 
+  const orderProps = {
+    spot: {
+      coin: { symbol, price: lastPrice },
+      symbols,
+      overview,
+      onSymbol,
+      balance: account.balance,
+      balanceLoading: account.loading,
+      onSubmit: handleSubmit,
+      message,
+      isSubmitting,
+    },
+    futures: { coin: { symbol, price: lastPrice }, symbols, overview, onSymbol, token, futures, account },
+  };
+  const strip = (extra) => (
+    <BottomStrip
+      symbol={futuresSymbol}
+      account={account}
+      futures={futures}
+      prices={prices}
+      orders={{
+        rows: Array.isArray(openOrders.data?.orders) ? openOrders.data.orders : [],
+        loading: openOrders.loading,
+        fetching: !!openOrders.fetching,
+        error: cancelError || (openOrders.error ? errText(openOrders.error) : ''),
+        cancellingId,
+        onCancel: handleCancel,
+      }}
+      {...extra}
+    />
+  );
+
+  if (phone) {
+    const chartProps = {
+      ticker: symbol, view, onView, alertsSymbol: futuresSymbol, liqSymbol: futuresSymbol, unread, interval, onInterval: setTimeframe,
+      candles, klineSource, lines, overlays: overlay.overlays, markers: overlay.markers, strategyChip: <StrategyChip chip={overlay.chip} />,
+      reloadSeq, error: futuresError, ready, onRetry: () => subscribe(futuresSymbol, interval),
+    };
+    const btn = 'focus-ring min-h-[44px] flex-1 rounded-lg text-sm font-semibold text-slate-950';
+    return (
+      <div className="flex flex-col gap-2 pb-24">
+        <SymbolHeader symbols={symbols} symbol={symbol} overview={overview} change={cg?.change} futuresSymbol={futuresSymbol} ready={ready} candles={candles} mark={mark} onSymbol={onSymbol} />
+        <MarketChartPanel mobile className="h-[max(320px,58svh)] max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0" {...chartProps} />
+        <div className="hide-scrollbar -mx-1 overflow-x-auto px-1">
+          <SegTabs tabs={PHONE_TABS} active={phoneTab} onChange={setPhoneTab} label="Trading panels" className="[&_button]:min-h-[44px] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-3" />
+        </div>
+        {phoneTab === 'book' && <OrderBookPanel className="h-[360px]" book={book} loading={ready && !book && !futuresError} />}
+        {phoneTab === 'trades' && <TradesTapePanel className="h-[360px]" trades={trades} loading={ready && !futuresError && trades.length === 0} />}
+        <div className={STRIP_TABS.includes(phoneTab) ? '' : 'hidden'}>{strip({ panelTab: STRIP_TABS.includes(phoneTab) ? phoneTab : 'positions' })}</div>
+
+        <div data-testid="trade-action-bar" className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-slate-800 bg-[#070b14]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
+          <AgentLauncher kind="perp" symbol={futuresSymbol} page="trade" interval={interval} label="Ask AI" className="min-h-[44px] px-3 text-sm" />
+          <button type="button" onClick={() => setSheetSide('buy')} className={`${btn} bg-emerald-400`}>Buy</button>
+          <button type="button" onClick={() => setSheetSide('sell')} className={`${btn} bg-rose-400`}>Sell</button>
+        </div>
+        <BottomSheet open={!!sheetSide} onClose={() => setSheetSide(null)} title={`Order ${symbol}`}>
+          <OrderCard key={`${symbol}-${sheetSide}`} initialSide={sheetSide} {...orderProps} />
+        </BottomSheet>
+      </div>
+    );
+  }
+
   const show = (tab) => (mobileTab === tab ? '' : 'hidden xl:flex');
 
   return (
@@ -252,38 +325,13 @@ const klineSource = useFuturesStore((s) => s.klineSource);
           <OrderCard
             key={symbol}
             className="xl:max-h-[75%] xl:min-h-[200px] xl:flex-[0_1_auto] xl:overflow-y-auto"
-            spot={{
-              coin: { symbol, price: lastPrice },
-              symbols,
-              overview,
-              onSymbol,
-              balance: account.balance,
-              balanceLoading: account.loading,
-              onSubmit: handleSubmit,
-              message,
-              isSubmitting,
-            }}
-            futures={{ coin: { symbol, price: lastPrice }, symbols, overview, onSymbol, token, futures, account }}
+            {...orderProps}
           />
           <MarketStatsPanel className="xl:min-h-0 xl:flex-[0_1_auto] xl:overflow-y-auto" row={ovRow} mark={ready ? mark : null} />
           <SymbolLiquidations className="min-h-[160px] flex-1 xl:min-h-[110px] xl:[@media(max-height:760px)]:hidden" symbol={futuresSymbol} />
         </div>
 
-        <BottomStrip
-          className="xl:col-start-1 xl:row-start-2"
-          symbol={futuresSymbol}
-          account={account}
-          futures={futures}
-          prices={prices}
-          orders={{
-            rows: Array.isArray(openOrders.data?.orders) ? openOrders.data.orders : [],
-            loading: openOrders.loading,
-            fetching: !!openOrders.fetching,
-            error: cancelError || (openOrders.error ? errText(openOrders.error) : ''),
-            cancellingId,
-            onCancel: handleCancel,
-          }}
-        />
+        {strip({ className: 'xl:col-start-1 xl:row-start-2' })}
       </div>
     </div>
   );

@@ -10,6 +10,36 @@ const ASK = '#fb923c';
 const TAG_H = 16;
 const FONT = '10px ui-sans-serif, system-ui';
 
+// Heat bitmap, row 0 of the image = top (the highest price row). Cached per `cells` array; a new array, palette,
+// floor/ceiling or gap set rebuilds it, so pan/zoom/hover redraws only drawImage.
+const bitmaps = new WeakMap();
+export function obhBitmap(d, cells, bottom, top, palette) {
+  const key = `${palette}|${bottom}|${top}|${d.cols}|${d.rows}|${(d.gaps || []).join(',')}`;
+  const hit = bitmaps.get(cells);
+  if (hit && hit.key === key) return hit.canvas;
+  const c = document.createElement('canvas');
+  c.width = d.cols;
+  c.height = d.rows;
+  const cx = c.getContext('2d');
+  if (!cx) return c;
+  const px = cx.createImageData(d.cols, d.rows);
+  if (!px) return c;
+  const gap = new Set(d.gaps);
+  for (let col = 0; col < d.cols; col += 1) {
+    if (gap.has(col)) continue;
+    for (let r = 0; r < d.rows; r += 1) {
+      const v = cells[col * d.rows + r];
+      if (!(v > 0) || v < bottom) continue;
+      const [R, G, B] = heatColor(scaleT(v, bottom, top), palette);
+      const o = ((d.rows - 1 - r) * d.cols + col) * 4;
+      px.data[o] = R; px.data[o + 1] = G; px.data[o + 2] = B; px.data[o + 3] = 255;
+    }
+  }
+  cx.putImageData(px, 0, 0);
+  bitmaps.set(cells, { key, canvas: c });
+  return c;
+}
+
 const tag = (ctx, text, x, y, { fill, stroke, color, right = true }) => {
   ctx.font = FONT;
   const w = (ctx.measureText(text)?.width ?? text.length * 6) + 8;
@@ -39,21 +69,18 @@ export function drawObh(ctx, W, Ht, p) {
   ctx.rect(PAD.l, PAD.t, pw, ph);
   ctx.clip();
 
-  const gap = new Set(d.gaps);
-  const cw = (pw / d.cols) * view.k;
-  const rh = (ph / d.rows) * view.k;
-  for (let c = 0; c < d.cols; c += 1) {
-    const x = PAD.l + ((c / d.cols - view.ox) * view.k) * pw;
-    if (gap.has(c) || x + cw < PAD.l || x > PAD.l + pw) continue;
-    for (let r = 0; r < d.rows; r += 1) {
-      const v = cells[c * d.rows + r];
-      if (!(v > 0) || v < bottom) continue;
-      const y = PAD.t + (((d.rows - 1 - r) / d.rows - view.oy) * view.k) * ph;
-      if (y + rh < PAD.t || y > PAD.t + ph) continue;
-      const [R, G, B] = heatColor(scaleT(v, bottom, top), palette);
-      ctx.fillStyle = `rgb(${R},${G},${B})`;
-      ctx.fillRect(x, y, Math.ceil(cw), Math.ceil(rh));
-    }
+  // heat: one bitmap pixel per cell (cached while data/palette/range are unchanged), scaled into the visible window of the plot
+  const img = obhBitmap(d, cells, bottom, top, palette);
+  const fx0 = Math.max(0, view.ox);
+  const fx1 = Math.min(1, view.ox + 1 / view.k);
+  const fy0 = Math.max(0, view.oy);
+  const fy1 = Math.min(1, view.oy + 1 / view.k);
+  if (img && fx1 > fx0 && fy1 > fy0) {
+    const dw = (fx1 - fx0) * view.k * pw;
+    const dh = (fy1 - fy0) * view.k * ph;
+    ctx.imageSmoothingEnabled = dw < (fx1 - fx0) * d.cols || dh < (fy1 - fy0) * d.rows; // smooth only when downsampling: cells stay crisp
+    ctx.drawImage(img, fx0 * d.cols, fy0 * d.rows, (fx1 - fx0) * d.cols, (fy1 - fy0) * d.rows,
+      PAD.l + (fx0 - view.ox) * view.k * pw, PAD.t + (fy0 - view.oy) * view.k * ph, dw, dh);
   }
 
   if (layers.line) { // grey price path (the mid of each column) and the dotted last-price line

@@ -45,7 +45,7 @@ const TickerBar = () => {
   const secs = Math.max(20, items.length * (SECONDS_PER_ITEM[prefs.tickerSpeed] || SECONDS_PER_ITEM.normal));
 
   return (
-    <div className="flex h-8 shrink-0 items-center gap-3 border-b border-slate-800/80 bg-[#070b14] px-3 text-xs" data-testid="ticker-bar">
+    <div className="hidden h-8 shrink-0 items-center gap-3 border-b border-slate-800/80 bg-[#070b14] px-3 text-xs sm:flex" data-testid="ticker-bar">
       <div className="tm-marquee-wrap hide-scrollbar min-w-0 flex-1 overflow-hidden" role="group" aria-label="Ticker: 24h price change">
         {still ? (
           <div className="hide-scrollbar flex items-center gap-5 overflow-x-auto">
