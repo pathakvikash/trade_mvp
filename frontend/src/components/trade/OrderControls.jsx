@@ -47,7 +47,7 @@ export const AmountControl = ({ id, label, value, onChange, qtyForPct, maxQty, d
 
 // Limit price: input with -/+ tick steppers (press and hold repeats), Last/Mark/Bid/Ask chips and an "x% from last" hint.
 // market: read-only "Market price ~X" instead (the server fills at its own price; nothing is sent).
-export const PriceField = ({ id, label = 'Limit price (USD)', value, onChange, quotes = {}, last, market = false, flash = false, invalid = false }) => {
+export const PriceField = ({ id, label = 'Limit price (USD)', value, onChange, quotes = {}, last, market = false, flash = false, invalid = false, spec }) => {
   const hintId = useId();
   const latest = useRef(value);
   latest.current = value;
@@ -67,7 +67,7 @@ export const PriceField = ({ id, label = 'Limit price (USD)', value, onChange, q
   }
 
   const ref = quotes.last ?? last;
-  const tick = tickSize(Number(value) > 0 ? Number(value) : ref);
+  const tick = tickSize(Number(value) > 0 ? Number(value) : ref, spec);
   const step = (dir) => {
     const cur = Number(latest.current) > 0 ? Number(latest.current) : ref || 0;
     const n = Math.max(tick, roundTo(cur + dir * tick, tick));

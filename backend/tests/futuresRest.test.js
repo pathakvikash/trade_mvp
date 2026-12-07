@@ -58,7 +58,23 @@ describe('overview fundingIntervalHours', () => {
 
 test('listSymbols: sorted [{symbol, base}] of tradable USDT perpetuals', async () => {
     jest.spyOn(axios, 'get').mockResolvedValue(info([sym('ETHUSDT', { baseAsset: 'ETH' }), sym('BTCUSDT', { baseAsset: 'BTC' }), sym('OLDUSDT', { status: 'BREAK' })]));
-    expect(await rest.listSymbols()).toEqual([{ symbol: 'BTCUSDT', base: 'BTC' }, { symbol: 'ETHUSDT', base: 'ETH' }]);
+    expect(await rest.listSymbols()).toEqual([{ symbol: 'BTCUSDT', base: 'BTC', source: 'derived' }, { symbol: 'ETHUSDT', base: 'ETH', source: 'derived' }]);
+});
+
+test('listSymbols: tickSize / stepSize / minNotional from exchangeInfo filters, source exchangeInfo; no filters -> derived', async () => {
+    const filters = (tick, step, notional) => [{ filterType: 'PRICE_FILTER', tickSize: tick }, { filterType: 'LOT_SIZE', stepSize: step }, { filterType: 'MIN_NOTIONAL', notional }];
+    const get = jest.spyOn(axios, 'get').mockResolvedValue(info([
+        sym('MANTRAUSDT', { baseAsset: 'MANTRA', filters: filters('0.0000100', '1', '5') }),
+        sym('BTCUSDT', { baseAsset: 'BTC', filters: filters('0.10', '0.001', '100') }),
+        sym('ODDUSDT', { baseAsset: 'ODD', filters: filters('0', 'x', '5') }),
+    ]));
+    expect(await rest.listSymbols()).toEqual([
+        { symbol: 'BTCUSDT', base: 'BTC', tickSize: 0.1, stepSize: 0.001, minNotional: 100, source: 'exchangeInfo' },
+        { symbol: 'MANTRAUSDT', base: 'MANTRA', tickSize: 0.00001, stepSize: 1, minNotional: 5, source: 'exchangeInfo' },
+        { symbol: 'ODDUSDT', base: 'ODD', source: 'derived' },
+    ]);
+    await rest.listSymbols();
+    expect(get).toHaveBeenCalledTimes(1); // cached 1 h with the symbol set
 });
 
 test('liqheat: pages openInterestHist at 500 rows and shapes the payload', async () => {
@@ -136,7 +152,7 @@ describe('fallbacks and breaker', () => {
         const k = await rest.klines('BTCUSDT', '1m', 5);
         expect(k).toEqual([require('../services/futuresUtils').normalizeRestKline(kl[0])]);
         expect(k.source).toBeUndefined();
-        expect(await rest.listSymbols()).toEqual([{ symbol: 'BTCUSDT', base: 'BTC' }]);
+        expect(await rest.listSymbols()).toEqual([{ symbol: 'BTCUSDT', base: 'BTC', source: 'derived' }]);
         expect(get.mock.calls.some(([u]) => u.includes('binance.vision'))).toBe(false);
         expect(warn).not.toHaveBeenCalled();
     });
@@ -205,7 +221,7 @@ describe('fallbacks and breaker', () => {
         await expect(rest.listSymbols()).rejects.toThrow('symbol list unavailable');
         feed();
         const l = await rest.listSymbols();
-        expect([...l]).toEqual([{ symbol: 'AAAUSDT', base: 'AAA' }, { symbol: 'BBBUSDT', base: 'BBB' }]);
+        expect([...l]).toEqual([{ symbol: 'AAAUSDT', base: 'AAA', source: 'derived' }, { symbol: 'BBBUSDT', base: 'BBB', source: 'derived' }]);
         expect(l.source).toBe('ws');
     });
 

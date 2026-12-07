@@ -27,6 +27,7 @@ Done 2026-11-20: `TRUST_PROXY`, always-on console logging (`LOG_TO_FILES`), `GET
 
 - [ ] Bots are off in production (`BOTS_ENABLED` unset): the Render free tier sleeps and bars would be missed. Needs an always-on instance (and the keepalive caveat above) before enabling; then verify `missed` rows stay rare.
 - [ ] Order-flow collector samples REST depth, not the depth WebSocket (coverage about +-0.05% on BTC, nothing backfilled, memory only, 5 symbols at once). Upgrade path is the `@depth` stream if the host allows it.
+- [ ] Server does not enforce Binance `tickSize`/`stepSize`/`minNotional` (only round8 size and the $5 minimum); the order forms use them from `/api/market/futures/symbols` (`source: exchangeInfo`, else derived from price). Enforce server-side only if paper orders should reject off-grid sizes. `TradeLink` has no `known` list: only the top-40 overview is at hand, which would hide valid coins (Trade itself shows a not-available notice for unlisted `?symbol=`).
 - [ ] Verify on a real phone: touch pinch/pan on the canvas charts, landscape, notch safe areas (mobile Trade layout and `useZoomPan` are only tested in jsdom).
 - [ ] News: publisher terms for hotlinked images and snippets need a manual check (`newsPolicy.js` in the working tree adds per-source switches; not verified in depth).
 - [ ] Market socket policy (`components/MarketSocket.jsx`, `lib/socket.js` `disconnectMarketSocket`) was uncommitted at snapshot; confirm it landed on `main`.

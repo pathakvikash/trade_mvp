@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import usePersistedState, { oneOf } from '../lib/usePersistedState';
 import useUserStore from '../store/userStore';
@@ -80,21 +80,35 @@ const Trade = () => {
     [marketData]
   );
 
+  // Every tradable perp (~700) for the picker; the combobox caps what it renders at 50 per filter.
+  const allSyms = usePolling(`${FUT}/symbols`, 300000);
+  // Bases Binance lists as tradable perps. null while the list is missing: then nothing can be called unknown (the overview
+  // is only the top 40, so it cannot say that a coin is absent).
+  const knownBases = useMemo(() => {
+    const l = Array.isArray(allSyms.data) ? allSyms.data.map((x) => x.base || String(x.symbol).replace(/USDT$/, '')) : [];
+    return l.length ? new Set(l) : null;
+  }, [allSyms.data]);
+  const isKnown = (s) => !knownBases || knownBases.has(s);
+
   // The futures symbol comes from the URL, else the last pick, else the user's default pair (Settings), else BTC; CoinGecko data is only decoration when it has the coin.
   const urlSymbol = searchParams.get('symbol')?.toUpperCase().replace(/USDT$/, ''); // Orrery links may carry BTCUSDT
   const prefBase = prefSymbol?.replace(/USDT$/, '').toUpperCase();
-  const symbol = [urlSymbol, storedSymbol, prefBase].find((s) => s && SYMBOL_RE.test(s)) || 'BTC';
+  // A symbol Binance does not list (typed or linked ?symbol=) shows a notice and falls back to the last valid pick.
+  const unknownSymbol = urlSymbol && SYMBOL_RE.test(urlSymbol) && !isKnown(urlSymbol) ? urlSymbol : null;
+  const symbol = [urlSymbol, storedSymbol, prefBase].find((s) => s && SYMBOL_RE.test(s) && isKnown(s)) || 'BTC';
   const futuresSymbol = `${symbol}USDT`;
   const cg = useMemo(() => availableCoins.find((c) => c.symbol === symbol), [availableCoins, symbol]);
 
   const openOrders = usePolling(token ? `${API}/api/orders` : null, 5000, ordersKey, token);
   const ov = useOverview(15000); // one shared poll, also used by other components
   const overview = useMemo(() => (Array.isArray(ov.data) ? ov.data : []), [ov.data]);
+  const spec = useMemo(() => {
+    const row = Array.isArray(allSyms.data) ? allSyms.data.find((x) => x.symbol === futuresSymbol) : null;
+    return row && row.source === 'exchangeInfo' ? { tickSize: row.tickSize, stepSize: row.stepSize, minNotional: row.minNotional } : null; // null = derived from price
+  }, [allSyms.data, futuresSymbol]);
   const ovRow = useMemo(() => overview.find((r) => r.symbol === futuresSymbol) || null, [overview, futuresSymbol]);
   // base symbol -> futures last price, for position P&L (overview covers the top-40 perps only)
   const prices = useMemo(() => Object.fromEntries(overview.map((r) => [baseOf(r.symbol), r.lastPrice ?? r.markPrice])), [overview]);
-  // Every tradable perp (~700) for the picker; the combobox caps what it renders at 50 per filter.
-  const allSyms = usePolling(`${FUT}/symbols`, 300000);
   const symbols = useMemo(() => {
     return buildSymbols(allSyms.data, overview, availableCoins.map((c) => c.symbol), symbol);
   }, [allSyms.data, overview, availableCoins, symbol]);
@@ -205,10 +219,10 @@ const Trade = () => {
   const coin = useMemo(() => ({ symbol }), [symbol]);
   const orderProps = useMemo(() => ({
     spot: {
-      coin, symbols, overview, onSymbol, balance: account.balance, balanceLoading: account.loading, holdings: account.holdings, onSubmit: handleSubmit, message, isSubmitting,
+      coin, spec, symbols, overview, onSymbol, balance: account.balance, balanceLoading: account.loading, holdings: account.holdings, onSubmit: handleSubmit, message, isSubmitting,
     },
-    futures: { coin, symbols, overview, onSymbol, token, futures, account },
-  }), [coin, symbols, overview, onSymbol, account, handleSubmit, message, isSubmitting, token, futures]);
+    futures: { coin, spec, symbols, overview, onSymbol, token, futures, account },
+  }), [coin, spec, symbols, overview, onSymbol, account, handleSubmit, message, isSubmitting, token, futures]);
   const stripOrders = useMemo(() => ({
     rows: spotOrders,
     loading: openOrders.loading,
@@ -229,10 +243,18 @@ const Trade = () => {
     klineSource, reloadSeq, error: futuresError, ready, onRetry,
   };
 
+  const notice = unknownSymbol && (
+    <div role="alert" data-testid="unknown-symbol" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+      <span>{unknownSymbol} is not available for paper trading. Showing {symbol} instead.</span>
+      <Link to="/market" className="focus-ring font-medium text-cyan-300 hover:underline">Back to Markets</Link>
+    </div>
+  );
+
   if (phone) {
     const btn = 'focus-ring min-h-[44px] flex-1 rounded-lg text-sm font-semibold text-slate-950';
     return (
       <div className="flex flex-col gap-2 pb-24">
+        {notice}
         <SymbolHeader symbols={symbols} symbol={symbol} overview={overview} change={cg?.change} futuresSymbol={futuresSymbol} onSymbol={onSymbol} />
         <LiveChartPanel mobile className="h-[max(320px,58svh)] max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0" {...chartProps} />
         <div className="hide-scrollbar -mx-1 overflow-x-auto px-1">
@@ -258,6 +280,7 @@ const Trade = () => {
 
   return (
     <div className="flex flex-col gap-3 xl:h-full">
+      {notice}
       <SymbolHeader
         symbols={symbols}
         symbol={symbol}

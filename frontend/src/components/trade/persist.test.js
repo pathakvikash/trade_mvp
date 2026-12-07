@@ -7,6 +7,7 @@ import BottomStrip from './BottomStrip';
 import { readPersisted } from '../../lib/usePersistedState';
 import useUserStore from '../../store/userStore';
 
+jest.mock('react-router-dom', () => ({ __esModule: true, Link: ({ to, children, ...r }) => require('react').createElement('a', { href: to, ...r }, children) }), { virtual: true });
 jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 jest.mock('../ai/CopilotPanel', () => () => null);
 

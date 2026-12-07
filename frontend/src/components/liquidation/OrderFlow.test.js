@@ -5,6 +5,8 @@ import OrderBookHeatmap from './OrderBookHeatmap';
 import LargeOrders from './LargeOrders';
 import { collectingText, eventCounts, flowNotice, ageText, ladderPos, ladderRange, largeStatus, suggestMin, tradeStats, wallImbalance } from './orderflow';
 
+jest.mock('react-router-dom', () => ({ __esModule: true, Link: ({ to, children, ...r }) => require('react').createElement('a', { href: to, ...r }, children) }), { virtual: true });
+
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 let mockState = {};

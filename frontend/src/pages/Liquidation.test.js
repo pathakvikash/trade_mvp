@@ -8,7 +8,7 @@ import useAgentStore from '../store/agentStore';
 let mockQuery = '';
 jest.mock('react-router-dom', () => {
   const React = require('react');
-  return { __esModule: true, useSearchParams: () => [new URLSearchParams(mockQuery), jest.fn()] };
+  return { __esModule: true, Link: ({ to, children, ...r }) => React.createElement('a', { href: to, ...r }, children), useSearchParams: () => [new URLSearchParams(mockQuery), jest.fn()] };
 }, { virtual: true });
 const mockOverview = [
   { symbol: 'BTCUSDT', quoteVolume: 900 }, { symbol: 'ETHUSDT', quoteVolume: 800 }, { symbol: 'SOLUSDT', quoteVolume: 700 }, { symbol: 'BADCOIN', quoteVolume: 9999 },

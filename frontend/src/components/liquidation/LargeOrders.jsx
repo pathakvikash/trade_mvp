@@ -3,6 +3,7 @@ import usePolling from '../../lib/usePolling';
 import useInView, { pollMs } from '../../lib/useInView';
 import { LoadingBlock } from '../ui/Skeleton';
 import ScrollArea from '../ui/ScrollArea';
+import TradeLink from '../ui/TradeLink';
 import { DEFAULT_MIN, ORDERFLOW, THIN_TEXT, WALL_MULTS, ageText, collectingText, eventCounts, flowNotice, largeStatus, suggestMin, tradeStats, wallImbalance } from './orderflow';
 import { TRADE_THRESHOLDS, thresholdLabel } from './cvdCalc';
 import { FUT, Notice, Panel, StaleNote, coin, fmtMarketPrice, fmtUsd } from './shared';
@@ -71,7 +72,7 @@ const LargeOrders = ({ symbol }) => {
       <Panel
         id="large-orders"
         title={`Large orders - ${u}`}
-        right={<div className="flex items-center gap-2"><span className="rounded-full border border-slate-700 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">{u}USDT</span><StatusPill label={pill} tone={tone} /></div>}
+        right={<div className="flex items-center gap-2"><TradeLink symbol={symbol} className="rounded-full border border-slate-700 px-2.5 py-0.5 text-[11px] font-medium text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 hover:no-underline">{u}USDT</TradeLink><StatusPill label={pill} tone={tone} /></div>}
       >
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <div role="group" aria-label="Trade size threshold" className="flex max-w-full items-center gap-1 overflow-x-auto">

@@ -1,4 +1,4 @@
-const { quote, avgCost, MIN_NOTIONAL_CENTS } = require('../services/tradeMath');
+const { quote, avgCost, MIN_NOTIONAL_CENTS, round8 } = require('../services/tradeMath');
 
 const t = (type, amount, priceAtTrade, n) => ({ type, amount, priceAtTrade, date: new Date(n), _id: String(n) });
 
@@ -36,5 +36,16 @@ test('property: a buy then sell at an unchanged price never increases the balanc
         expect(Number.isInteger(buy.total) && Number.isInteger(sell.total) && Number.isInteger(buy.fee)).toBe(true);
         expect(sell.total).toBeLessThan(buy.total); // strictly loses at least the fees
         expect(buy.fee).toBeGreaterThanOrEqual(1);
+    }
+});
+
+// The server has no tick/step rule: a size is round8()-ed and only the $5 minimum applies. The client rounds to the
+// exchange stepSize (>= 1e-8), so every size it sends must survive round8 unchanged (frontend orderMath.test.js mirrors this).
+test('sizes on an exchange step grid are unchanged by round8', () => {
+    for (const step of [1000, 1, 0.1, 0.001, 1e-5, 1e-8]) {
+        for (const k of [1, 3, 7, 12345]) {
+            const size = Number((k * step).toFixed(Math.min(8, Math.max(0, -Math.floor(Math.log10(step))))));
+            expect(round8(size)).toBe(size);
+        }
     }
 });

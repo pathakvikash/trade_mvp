@@ -53,14 +53,22 @@ const tag = (arr, source) => Object.defineProperty(arr, 'source', { value: sourc
 // after 1 min; with no good set yet we fall back to the regex only (isValidSymbol) and warn.
 const SYMBOLS_TTL_MS = 3600e3;
 const SYMBOLS_RETRY_MS = 60e3;
-let symbols = null; // Map(symbol -> base asset) | null
+let symbols = null; // Map(symbol -> { base, tickSize, stepSize, minNotional }) | null
 let symbolsFresh = 0; // ms timestamp until which `symbols` / the failed attempt is not refetched
 let symbolsP = null;
+// Order-entry filters from an exchangeInfo row: price tick, quantity step, min notional (USD). Missing or odd values are
+// left out (the client then derives them from the price and reports source 'derived').
+function filtersOf(filters) {
+    const f = (type) => (Array.isArray(filters) ? filters.find((x) => x && x.filterType === type) : null) || {};
+    const pos = (v) => { const n = Number(v); return n > 0 && Number.isFinite(n) ? n : undefined; };
+    const out = { tickSize: pos(f('PRICE_FILTER').tickSize), stepSize: pos(f('LOT_SIZE').stepSize), minNotional: pos(f('MIN_NOTIONAL').notional) };
+    return out.tickSize && out.stepSize ? out : {};
+}
 async function isKnownSymbol(symbol) {
     if (!isValidSymbol(symbol)) return false;
     if (Date.now() >= symbolsFresh) {
         symbolsP = symbolsP || get('/fapi/v1/exchangeInfo').then((d) => {
-            symbols = new Map(d.symbols.filter((x) => x.status === 'TRADING' && x.contractType === 'PERPETUAL' && x.quoteAsset === 'USDT').map((x) => [x.symbol, x.baseAsset]));
+            symbols = new Map(d.symbols.filter((x) => x.status === 'TRADING' && x.contractType === 'PERPETUAL' && x.quoteAsset === 'USDT').map((x) => [x.symbol, { base: x.baseAsset, ...filtersOf(x.filters) }]));
             symbolsFresh = Date.now() + SYMBOLS_TTL_MS;
         }).catch((e) => {
             symbolsFresh = Date.now() + SYMBOLS_RETRY_MS;
@@ -75,7 +83,9 @@ async function isKnownSymbol(symbol) {
     return liveMarks.size ? liveMarks.has(symbol) : true;
 }
 
-// [{symbol, base}] for the pair picker; throws when exchangeInfo has never loaded.
+// [{symbol, base, tickSize?, stepSize?, minNotional?, source}] for the pair picker and order forms; source is 'exchangeInfo'
+// when the filters came from Binance, else 'derived' (the client falls back to its price-magnitude rule). Throws when
+// exchangeInfo has never loaded and no stream names the symbols.
 async function listSymbols() {
     await isKnownSymbol('BTCUSDT');
     if (!symbols) {
@@ -83,9 +93,9 @@ async function listSymbols() {
         pruneLive();
         const live = [...liveTickers.keys()].filter((s) => s.endsWith('USDT') && isValidSymbol(s)).sort();
         if (!live.length) throw new Error('symbol list unavailable');
-        return tag(live.map((symbol) => ({ symbol, base: symbol.replace(/USDT$/, '') })), 'ws');
+        return tag(live.map((symbol) => ({ symbol, base: symbol.replace(/USDT$/, ''), source: 'derived' })), 'ws');
     }
-    return [...symbols].map(([symbol, base]) => ({ symbol, base: base || symbol.replace(/USDT$/, '') })).sort((a, b) => (a.symbol < b.symbol ? -1 : 1));
+    return [...symbols].map(([symbol, v]) => ({ symbol, ...v, base: v.base || symbol.replace(/USDT$/, ''), source: v.tickSize ? 'exchangeInfo' : 'derived' })).sort((a, b) => (a.symbol < b.symbol ? -1 : 1));
 }
 
 // ---- overview ----

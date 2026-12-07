@@ -18,7 +18,7 @@ const MIN_NOTIONAL = 5; // USD, same as the server (DOMAIN.md)
 // Local form state; the parent keys this by coin so switching symbols resets it.
 // Market: the server fills at its own mark price, so no client price is sent. Limit: the user's limit price is sent and
 // the order waits (funds reserved) until the mark crosses it.
-const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, message, isSubmitting, balance, balanceLoading, holdings, quotes, className = '', header = null, initialSide = 'buy' }) => {
+const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, message, isSubmitting, balance, balanceLoading, holdings, quotes, className = '', header = null, initialSide = 'buy', spec }) => {
   const [side, setSide] = useState(initialSide === 'sell' ? 'sell' : 'buy');
   // The Settings default applies until the user picks a type here; that pick is persisted and wins from then on.
   const defType = useUserStore((st) => (st.user?.preferences?.defaultOrderType === 'limit' ? 'limit' : 'market'));
@@ -38,8 +38,8 @@ const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, mess
   const total = q ? q.total / 100 : 0;
   // Market buys fill at the server's mark, not the last price shown: keep 0.5% headroom so Max is still accepted.
   const sizingPx = isLimit ? ref : ref * 1.005;
-  const maxQty = buy ? spotBuyQty(balance, sizingPx, 100) : spotSellQty(held, ref, 100);
-  const qtyForPct = (p) => (buy ? spotBuyQty(balance, sizingPx, p) : spotSellQty(held, ref, p));
+  const maxQty = buy ? spotBuyQty(balance, sizingPx, 100, spec) : spotSellQty(held, ref, 100, spec);
+  const qtyForPct = (p) => (buy ? spotBuyQty(balance, sizingPx, p, spec) : spotSellQty(held, ref, p, spec));
 
   // First failing rule wins; shown under the button so a disabled submit is never a mystery.
   let reason = null;
@@ -114,7 +114,7 @@ const TradeForm = ({ coin, symbols = [], overview = [], onSymbol, onSubmit, mess
         </div>
 
         <AmountControl id="order-amount" label={`Amount (${sym || '--'})`} value={amount} onChange={setAmount} maxQty={maxQty} qtyForPct={qtyForPct} />
-        <PriceField id={isLimit ? 'order-limit' : 'order-price'} market={!isLimit} value={limitPrice} onChange={setLimitPrice} quotes={{ ...quotes, last: coin?.price }} last={Number(coin?.price)} flash={flash} invalid={limitBad} />
+        <PriceField id={isLimit ? 'order-limit' : 'order-price'} market={!isLimit} value={limitPrice} onChange={setLimitPrice} quotes={{ ...quotes, last: coin?.price }} last={Number(coin?.price)} flash={flash} invalid={limitBad} spec={spec} />
 
         <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs" aria-label="Order preview">
           <dt className="text-slate-400">Notional</dt>

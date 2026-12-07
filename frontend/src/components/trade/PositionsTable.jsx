@@ -7,6 +7,7 @@ import { unrealized, leverageQuote, maxLeverage } from '../../lib/futuresMath';
 import { baseTicker } from '../../lib/chartLines';
 import { fmtPrice, fmtQty, fmtPct } from '../ui/fmt';
 import Skeleton from '../ui/Skeleton';
+import TradeLink from '../ui/TradeLink';
 import Spinner from '../ui/Spinner';
 import IconButton, { Icon } from '../ui/IconButton';
 import { Tip, placeFixed, useDismiss } from '../ui/Tooltip';
@@ -280,7 +281,7 @@ const CloseSplit = ({ name, disabled, pending, confirm, onMain, onPct, partSize 
   );
 };
 
-const Row = ({ pos, mark, wide, token, config, onSelectSymbol, onChanged }) => {
+const Row = ({ pos, mark, wide, token, config, onChanged }) => {
   const id = pos._id;
   const base = baseTicker(pos.symbol);
   const long = pos.side === 'long';
@@ -322,7 +323,7 @@ const Row = ({ pos, mark, wide, token, config, onSelectSymbol, onChanged }) => {
   const cells = {
     sym: (
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => onSelectSymbol?.(base)} className="focus-ring font-medium text-slate-100 hover:text-cyan-300">{base}</button>
+        <TradeLink symbol={base} className="font-medium text-slate-100 hover:text-cyan-300">{base}</TradeLink>
         {/* the side/leverage badge doubles as the leverage editor (pencil shows on hover/focus) */}
         <Tip text="Edit leverage">
           <button type="button" onClick={() => openEdit('leverage')} disabled={locked} aria-expanded={editing === 'leverage'} aria-label={`Edit leverage of ${name} (${pos.leverage}x)`}
@@ -412,9 +413,9 @@ const Row = ({ pos, mark, wide, token, config, onSelectSymbol, onChanged }) => {
 const HEAD = ['Symbol', 'Size', 'Entry', 'Mark', 'Liq', 'Margin', 'P/L (ROE)', 'Realised', 'TP / SL', ''];
 
 // Open futures positions with live P/L. `prices` maps base ticker -> live futures last price. `onChanged` runs after a
-// successful close / edit (pass futures.reload). `onSelectSymbol(base)` navigates the Trade page. `config` is
+// successful close / edit (pass futures.reload). `config` is
 // /api/futures/config (leverage caps for the edit panel; local constants when null).
-const PositionsTable = ({ positions = [], prices = {}, loading = false, config = null, onSelectSymbol, onChanged }) => {
+const PositionsTable = ({ positions = [], prices = {}, loading = false, config = null, onChanged }) => {
   const token = useUserStore((s) => s.token);
   const wide = useWide();
   if (loading) {
@@ -430,7 +431,7 @@ const PositionsTable = ({ positions = [], prices = {}, loading = false, config =
   const live = positions.map((p, i) => (marks[i] ? unrealized(p, marks[i]).pnl : null)).filter(Number.isFinite);
   const total = live.length ? live.reduce((a, b) => a + b, 0) : null;
   const margin = positions.reduce((s, p) => s + (p.margin || 0), 0);
-  const rowProps = { wide, token, config, onSelectSymbol, onChanged };
+  const rowProps = { wide, token, config, onChanged };
 
   return (
     <div className="text-xs tabular-nums">

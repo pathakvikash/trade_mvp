@@ -130,6 +130,18 @@ test('limit: chips fill Last/Bid/Ask, stepper moves by a tick, hint shows distan
   expect($('#order-limit').value).toBe('99.99');
 });
 
+test('limit stepper uses the exchange tickSize when a spec is passed, and Max follows the exchange stepSize', async () => {
+  const props = { coin: { symbol: 'MANTRA', price: 0.0025 }, quotes: {}, symbols: ['MANTRA'], overview: [], onSymbol: () => {}, onSubmit, message: { type: '', text: '' }, isSubmitting: false, balance: 1000, balanceLoading: false, holdings: [], spec: { tickSize: 0.00001, stepSize: 1000 } };
+  await act(async () => { root.render(<TradeForm {...props} />); });
+  await act(async () => { tab('Limit').click(); });
+  await click(btnText('Last'));
+  await pd($('button[aria-label^="Increase price"]'));
+  expect($('#order-limit').value).toBe('0.00251'); // derived tick would be 1e-7
+  await click(btnText('Max'));
+  expect(Number($('#order-amount').value) % 1000).toBe(0);
+  expect(Number($('#order-amount').value)).toBeGreaterThan(0);
+});
+
 test('a price picked in the order book fills the limit price and switches to Limit', async () => {
   expect(tab('Market').getAttribute('aria-selected')).toBe('true');
   await act(async () => { pushPrice('BTC', '123.45'); });

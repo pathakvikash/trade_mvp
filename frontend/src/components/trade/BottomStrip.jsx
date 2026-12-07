@@ -168,7 +168,7 @@ export const OpenOrdersTable = ({ spot = [], futures = [], loading, cancellingId
 // Real paper-trading data: `account` is usePortfolio() (balance, holdings, trades); `prices` maps base symbol -> last
 // futures price (P&L shows -- when the symbol is outside the overview).
 // panelTab (phones): the page's own tab row picks the table, so this strip shows no tabs of its own and grows with its content.
-const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSymbol, panelTab, className = '' }) => {
+const BottomStrip = ({ account, prices = {}, symbol, orders, futures, panelTab, className = '' }) => {
   const [storedTab, setTab] = usePersistedState('trade.bottomTab', 'positions', { validate: oneOf(...TAB_DEFS.map((t) => t.id)) });
   const tab = panelTab || storedTab;
   const token = useUserStore((s) => s.token);
@@ -228,7 +228,7 @@ const BottomStrip = ({ account, prices = {}, symbol, orders, futures, onSelectSy
       <div className={tab === 'copilot' ? '' : `transition-opacity ${isFetching ? 'opacity-60' : ''}`}>
         {tab === 'positions' && (
           <>
-            {futures && <PositionsTable positions={futures.positions} prices={prices} loading={futures.loading} config={futures.config} onSelectSymbol={onSelectSymbol} onChanged={futures.reload} />}
+            {futures && <PositionsTable positions={futures.positions} prices={prices} loading={futures.loading} config={futures.config} onChanged={futures.reload} />}
             <SpotHoldings holdings={holdings} trades={trades} prices={prices} loading={loading} />
           </>
         )}

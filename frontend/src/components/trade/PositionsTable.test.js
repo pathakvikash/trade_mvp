@@ -6,6 +6,7 @@ import axios from 'axios';
 import PositionsTable, { markOf } from './PositionsTable';
 import useUserStore from '../../store/userStore';
 
+jest.mock('react-router-dom', () => ({ __esModule: true, Link: ({ to, children, ...r }) => require('react').createElement('a', { href: to, ...r }, children) }), { virtual: true });
 jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 
 const pos = { _id: 'p1', symbol: 'BTC', side: 'long', size: 1, entryPrice: 100, leverage: 10, margin: 10, mmr: 0.004, liqPrice: 90.36144578, tp: null, sl: null, status: 'open', realizedPnl: 0, markPrice: 100 };
@@ -200,4 +201,11 @@ test('one Close split button per row (no separate pencil / 50%); focus tooltip r
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('the symbol is a Trade link, not a button, and a mobile-sized row keeps one link', async () => {
+  await mount({ positions: [pos], prices: { BTC: 110 } });
+  const a = host.querySelector('a[aria-label="Trade BTC"]');
+  expect(a.getAttribute('href')).toBe('/trade?symbol=BTC');
+  expect(a.closest('button')).toBeNull();
 });

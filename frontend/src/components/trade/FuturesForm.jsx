@@ -62,7 +62,7 @@ const Row = ({ label, children, tone = 'text-slate-100' }) => (
 
 // Futures order form. coin = { symbol (base), price }, futures = useFutures(), account = usePortfolio(); the parent
 // keys this by symbol so switching symbols resets it. Previews mirror the server maths; the server is authoritative.
-const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account, quotes, initialSide = 'buy' }) => {
+const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account, quotes, initialSide = 'buy', spec }) => {
   const sym = coin?.symbol || '';
   const config = futures?.config;
   const balance = account?.balance;
@@ -131,8 +131,8 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
 
   // Market entries fill at the server's mark, not the last price shown: keep 0.5% headroom so Max is still accepted.
   const sizingPx = hasRef ? (isLimit ? ref : ref * 1.005) : 0;
-  const maxQty = futuresQty(balance, sizingPx, L, side, 100, config);
-  const qtyForPct = (p) => futuresQty(balance, sizingPx, L, side, p, config);
+  const maxQty = futuresQty(balance, sizingPx, L, side, 100, config, spec);
+  const qtyForPct = (p) => futuresQty(balance, sizingPx, L, side, p, config, spec);
 
   // A price clicked in the order book fills the limit price and switches to Limit, with a brief highlight.
   usePrefill(sym, (price) => { clearMsg(); setOrderType('limit'); setLimitPrice(price); setFlash(true); });
@@ -204,7 +204,7 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
         {loading ? <Skeleton className="h-3.5 w-20" /> : <span className="font-medium tabular-nums text-slate-100">{balance == null ? '--' : `${fmtPrice(balance)} USDT`}</span>}
       </div>
 
-      <PriceField id="fut-limit" market={!isLimit} value={limitPrice} onChange={edited(setLimitPrice)} quotes={{ ...quotes, last: coin?.price }} last={Number(coin?.price)} flash={flash} invalid={isLimit && !hasRef} />
+      <PriceField id="fut-limit" market={!isLimit} value={limitPrice} onChange={edited(setLimitPrice)} quotes={{ ...quotes, last: coin?.price }} last={Number(coin?.price)} flash={flash} invalid={isLimit && !hasRef} spec={spec} />
 
       <AmountControl id="fut-size" label={`Size (${sym || '--'})`} value={size} onChange={edited(setSize)} inputRef={sizeRef} maxQty={maxQty} qtyForPct={qtyForPct} />
 

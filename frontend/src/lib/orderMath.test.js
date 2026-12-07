@@ -46,3 +46,31 @@ test('pctOf clamps', () => {
   expect(pctOf(0, 10)).toBe(0);
   expect(pctOf(1, 0)).toBe(0);
 });
+
+test('server spec wins over the derived steps; bad spec falls back; step never below 1e-8', () => {
+  const mantra = { tickSize: 1e-5, stepSize: 1 };
+  expect(tickSize(0.0025, mantra)).toBe(1e-5); // derived would be 1e-7
+  expect(qtyStep(0.0025, mantra)).toBe(1);
+  expect(tickSize(0.0025, { tickSize: 0, stepSize: NaN })).toBe(1e-7);
+  expect(qtyStep(0.0025, null)).toBe(100);
+  expect(qtyStep(100, { stepSize: 1e-12 })).toBe(1e-8);
+});
+
+test('quantities land on the server step and are unchanged by the server round8', () => {
+  const round8 = (x) => Math.round(x * 1e8) / 1e8; // backend services/tradeMath.round8
+  const spec = { tickSize: 0.1, stepSize: 0.001 };
+  const q = futuresQty(5000, 61207.3, 20, 'long', 50, undefined, spec);
+  expect(q).toBeGreaterThan(0);
+  expect(Math.abs(q / 0.001 - Math.round(q / 0.001))).toBeLessThan(1e-9);
+  expect(round8(q)).toBe(q);
+  const s = spotBuyQty(1000, 3, 100, { stepSize: 1 });
+  expect(Number.isInteger(s)).toBe(true);
+  expect(spotSellQty(10.7, 3, 50, { stepSize: 1 })).toBe(5);
+  expect(spotSellQty(10.5, 3, 100, { stepSize: 1 })).toBe(10.5); // Max sells everything the server holds
+});
+
+test('spot sell Max keeps the full holding for float values like 10.7', () => {
+  expect(floorTo(10.7, 1e-8)).toBe(10.7);
+  expect(spotSellQty(10.7, 1, 100)).toBe(10.7);
+  expect(floorTo(0.123456789, 1e-8)).toBe(0.12345678);
+});
