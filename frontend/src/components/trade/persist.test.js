@@ -38,9 +38,9 @@ test('mode and leverage per symbol survive a remount', async () => {
   await click('5x');
   await remount(card('BTC'));
   expect(btn('Futures').getAttribute('aria-selected')).toBe('true');
-  expect(host.querySelector('input[type="range"]').value).toBe('5');
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('5');
   await remount(card('ETH')); // other symbol keeps its own (default) leverage
-  expect(host.querySelector('input[type="range"]').value).toBe('10');
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('10');
   expect(readPersisted('trade.fut.leverage', {})).toEqual({ BTC: 5 });
 });
 
@@ -52,14 +52,14 @@ test('legacy order-mode key is honoured, invalid stored values fall back', async
   localStorage.setItem('tm:v1:anon:trade.fut.leverage', JSON.stringify({ BTC: 99 }));
   await remount(card('BTC'));
   expect(btn('Futures').getAttribute('aria-selected')).toBe('true'); // legacy fallback
-  expect(host.querySelector('input[type="range"]').value).toBe('10'); // 99 rejected
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('10'); // 99 rejected
 });
 
 test('stored leverage above the symbol cap is clipped on use', async () => {
   localStorage.setItem('tm:v1:anon:trade.mode', JSON.stringify('futures'));
   localStorage.setItem('tm:v1:anon:trade.fut.leverage', JSON.stringify({ ETH: 50 }));
   await render(card('ETH'));
-  expect(host.querySelector('input[type="range"]').value).toBe('25');
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('25');
 });
 
 test('bottom tab survives a remount; an invalid stored tab falls back to positions', async () => {
@@ -79,13 +79,13 @@ test('Settings defaults (leverage, order type) seed the forms until the user pic
   expect(btn('Limit').getAttribute('aria-selected')).toBe('true'); // spot form
   await click('Futures');
   expect(btn('Limit').getAttribute('aria-selected')).toBe('true');
-  expect(host.querySelector('input[type="range"]').value).toBe('40');
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('40');
   await remount(card('ETH'));
-  expect(host.querySelector('input[type="range"]').value).toBe('25'); // clamped to the ETH max
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('25'); // clamped to the ETH max
   await remount(card('BTC'));
   await click('5x');
   await click('Market');
   await remount(card('BTC'));
-  expect(host.querySelector('input[type="range"]').value).toBe('5');
+  expect(host.querySelector('input[aria-label="Leverage"]').value).toBe('5');
   expect(btn('Market').getAttribute('aria-selected')).toBe('true');
 });

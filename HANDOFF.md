@@ -20,7 +20,7 @@ Last updated: 2026-12-07. Keep this short; details live in `README.md` and `cont
 - Verify on a real phone: touch pinch/pan, landscape, notch safe areas.
 - `context/ARCHITECTURE.md` does not yet describe bots and the order-flow collector.
 - README screenshots section is a TODO list.
-- News publishers' terms (hotlinked images and snippets) need a manual check.
+- News: Mint, Economic Times, Decrypt and Business Standard terms still need a human read (Mint/ET were unreadable by our tools; Decrypt/BS read via excerpts only). Policy is already at its strictest for them; see `context/news-terms.md`.
 - Public pages still open the market socket because the header shows live prices.
 
 ## Working rules

@@ -1,15 +1,16 @@
-// Public headlines service: title + link-out + a short plain-text summary (<= 200 chars) + a hotlinked https image URL,
-// from six RSS/Atom feeds. NOT analysis, NOT investment advice. Never store or return full text or image bytes; the image
-// is only a URL the browser hotlinks (publisher-owned). Headlines AND summaries are untrusted third-party text: NEVER put
+// Public headlines service: title + link-out, plus (only where services/newsPolicy.js allows it per source) a short
+// plain-text snippet and an image URL, from six RSS/Atom feeds. Default policy: snippets <= 100 chars for three crypto
+// sources, no images at all. NOT analysis, NOT investment advice. Never store or return full text or image bytes. Headlines AND summaries are untrusted third-party text: NEVER put
 // them into AI contexts (prompts, agent tools, briefs): they can carry prompt injection.
 // Each source has its own breaker (datacenter IPs such as Render may be blocked), 6 s timeout, 1 MB cap. Failures serve
 // last good data with stale:true for up to 24 h, then the route answers 502.
 const axios = require('axios');
 const crypto = require('crypto');
+const { applyPolicy, policyFor, clip } = require('./newsPolicy');
 const { cached } = require('./marketData/cache');
 const breaker = require('./marketData/breaker');
 
-const UA = 'Paperline/1.0 (+https://trade-mvp.vercel.app; headlines reader)';
+const UA = 'Paperline/1.0 (+https://github.com/pathakvikash/trade_mvp; headlines reader)';
 const SOURCES = [
     { name: 'Cointelegraph', category: 'crypto', url: 'https://cointelegraph.com/rss' },
     { name: 'CoinDesk', category: 'crypto', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/' },
@@ -127,9 +128,7 @@ function cleanLink(raw) {
 function cleanSummary(raw) {
     const t = cleanText(raw.slice(0, 20000)); // ponytail: only the first 20 KB of a description is looked at
     if (t.length <= MAX_SUMMARY) return t;
-    let head = t.slice(0, MAX_SUMMARY - 1);
-    if (t[MAX_SUMMARY - 1] !== ' ') { const sp = head.lastIndexOf(' '); if (sp > 0) head = head.slice(0, sp); }
-    return head.replace(/[\ud800-\udbff]$/, '').trimEnd() + '…';
+    return clip(t, MAX_SUMMARY);
 }
 
 // absolute https URL only (no http/data/javascript, nothing upgraded), <= 500 chars, no control chars
@@ -205,39 +204,82 @@ function parseFeed(xml, now = Date.now()) {
 const normLink = (l) => { const u = new URL(l); u.hash = ''; for (const k of [...u.searchParams.keys()]) if (/^(utm_|fbclid|gclid)/i.test(k)) u.searchParams.delete(k); return (u.host + u.pathname.replace(/\/+$/, '') + u.search).toLowerCase(); };
 const normTitle = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-const fetchOne = (src) => breakers.get(src.name).run(async () => {
-    const r = await axios.get(src.url, {
-        timeout: 6000, responseType: 'text', maxContentLength: MAX_BYTES, maxBodyLength: MAX_BYTES,
-        headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' },
-        transformResponse: (d) => d,
-    });
-    return parseFeed(r.data);
+const get = (url, accept) => axios.get(url, {
+    timeout: 6000, responseType: 'text', maxContentLength: MAX_BYTES, maxBodyLength: MAX_BYTES,
+    headers: { 'User-Agent': UA, Accept: accept }, transformResponse: (d) => d,
 });
+
+// ---- robots.txt: fetched once per host per 24 h; a missing or failing robots.txt means allowed ----
+const ROBOTS_TTL_MS = 24 * 3600e3;
+const robots = new Map(); // host -> { at, groups }
+const ME = 'paperline';
+// -> [{ agents: [lowercase], rules: [{ allow, path }] }]
+function parseRobots(txt) {
+    const groups = [];
+    let cur = null;
+    let inRules = false;
+    for (const raw of String(txt).slice(0, MAX_BYTES).split(/\r?\n/)) {
+        const m = /^\s*([A-Za-z-]+)\s*:\s*(.*?)\s*(?:#.*)?$/.exec(raw);
+        if (!m) continue;
+        const k = m[1].toLowerCase();
+        if (k === 'user-agent') {
+            if (!cur || inRules) { cur = { agents: [], rules: [] }; groups.push(cur); inRules = false; }
+            cur.agents.push(m[2].toLowerCase());
+        } else if ((k === 'allow' || k === 'disallow') && cur) { inRules = true; if (m[2]) cur.rules.push({ allow: k === 'allow', path: m[2] }); }
+    }
+    return groups;
+}
+// our own group wins over '*'; longest matching rule wins, Allow on a tie. ponytail: prefix match only, no '*'/'$' wildcards
+function robotsAllows(groups, path) {
+    const g = groups.find((x) => x.agents.includes(ME)) || groups.find((x) => x.agents.includes('*'));
+    let best = null;
+    for (const r of g ? g.rules : []) {
+        if (path.startsWith(r.path) && (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow))) best = r;
+    }
+    return !best || best.allow;
+}
+async function allowedByRobots(feedUrl) {
+    const u = new URL(feedUrl);
+    let e = robots.get(u.host);
+    if (!e || Date.now() - e.at >= ROBOTS_TTL_MS) {
+        let groups = [];
+        try { groups = parseRobots((await get(`${u.origin}/robots.txt`, 'text/plain, */*;q=0.5')).data); } catch { /* unreachable or 4xx/5xx: treated as allowed */ }
+        e = { at: Date.now(), groups };
+        robots.set(u.host, e);
+    }
+    return robotsAllows(e.groups, u.pathname + u.search);
+}
+
+const fetchOne = async (src) => {
+    if (!(await allowedByRobots(src.url))) throw Object.assign(new Error('robots'), { robots: true });
+    return breakers.get(src.name).run(async () => parseFeed((await get(src.url, 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5')).data));
+};
 
 const fresh = (e) => e && Date.now() - e.at < MAX_STALE_MS;
 
 async function build() {
-    const settled = await Promise.allSettled(SOURCES.map(fetchOne));
+    const active = SOURCES.filter((s) => policyFor(s.name).enabled); // kill-switched sources are not fetched, listed or served
+    const settled = await Promise.allSettled(active.map(fetchOne));
     const sources = [];
     const rows = [];
     settled.forEach((r, i) => {
-        const s = SOURCES[i];
+        const s = active[i];
         if (r.status === 'fulfilled') {
             remember(`news:src:${s.name}`, r.value);
             sources.push({ name: s.name, category: s.category, ok: true, at: new Date().toISOString() });
             for (const it of r.value) rows.push({ ...it, source: s.name, category: s.category });
         } else {
-            sources.push({ name: s.name, category: s.category, ok: false, at: null });
+            sources.push({ name: s.name, category: s.category, ok: false, at: null, ...(r.reason?.robots ? { reason: 'robots' } : {}) });
         }
     });
     if (!sources.some((s) => s.ok)) throw new Error('all news sources failed');
     // a failed source keeps its own last good headlines (still age-filtered below on next parse; ok:false tells the UI)
     settled.forEach((r, i) => {
-        if (r.status === 'fulfilled') return;
-        const g = lastGood.get(`news:src:${SOURCES[i].name}`);
+        if (r.status === 'fulfilled' || r.reason?.robots) return; // robots-disallowed: serve nothing, not even last good
+        const g = lastGood.get(`news:src:${active[i].name}`);
         if (!fresh(g)) return;
         sources[i].at = new Date(g.at).toISOString();
-        for (const it of g.value) if (Date.now() - it.ts <= MAX_AGE_MS) rows.push({ ...it, source: SOURCES[i].name, category: SOURCES[i].category });
+        for (const it of g.value) if (Date.now() - it.ts <= MAX_AGE_MS) rows.push({ ...it, source: active[i].name, category: active[i].category });
     });
     rows.sort((a, b) => b.ts - a.ts);
     const seenLink = new Set();
@@ -248,7 +290,8 @@ async function build() {
         const tk = normTitle(r.title);
         if (seenLink.has(lk) || seenTitle.has(tk)) continue;
         seenLink.add(lk); seenTitle.add(tk);
-        items.push({ id: crypto.createHash('sha1').update(r.link).digest('hex').slice(0, 12), title: r.title, link: r.link, source: r.source, category: r.category, publishedAt: new Date(r.ts).toISOString(), image: r.image, summary: r.summary });
+        const { image, summary } = applyPolicy(r.source, r); // strip/clip here so lastGood keeps raw and a policy change applies at once
+        items.push({ id: crypto.createHash('sha1').update(r.link).digest('hex').slice(0, 12), title: r.title, link: r.link, source: r.source, category: r.category, publishedAt: new Date(r.ts).toISOString(), image, summary });
     }
     return remember('news:merged', { items, sources });
 }
@@ -280,4 +323,4 @@ async function byId(id) {
     return (await load()).data.items.find((x) => x.id === id) || null;
 }
 
-module.exports = { headlines, byId, decodeEntities, parseFeed, CATEGORIES, DISCLAIMER, SOURCES, _test: { expire() { store.clear(); }, reset() { breakers.forEach((b) => b.reset()); store.clear(); lastGood.clear(); } } };
+module.exports = { headlines, byId, decodeEntities, parseFeed, CATEGORIES, DISCLAIMER, SOURCES, _test: { expire() { store.clear(); }, reset() { breakers.forEach((b) => b.reset()); store.clear(); lastGood.clear(); robots.clear(); } } };

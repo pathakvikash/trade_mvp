@@ -21,8 +21,16 @@ const withCum = (levels, n) => {
 };
 
 // primitive props so a book update re-renders only the rows whose level changed
-const Row = React.memo(({ price, size, cum, max, text, bar }) => (
-  <div className="relative grid grid-cols-3 px-3 py-px text-xs tabular-nums">
+// Clicking (or Enter/Space on) a row hands its price to the order form as a limit price.
+const Row = React.memo(({ price, size, cum, max, text, bar, side, onPick }) => (
+  <div
+    role={onPick ? 'button' : undefined}
+    tabIndex={onPick ? 0 : undefined}
+    aria-label={onPick ? `Use ${fmtMarketPrice(price)} as limit price` : undefined}
+    onClick={onPick ? () => onPick(price, side) : undefined}
+    onKeyDown={onPick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(price, side); } } : undefined}
+    className={`relative grid grid-cols-3 px-3 py-px text-xs tabular-nums ${onPick ? 'focus-ring cursor-pointer hover:bg-slate-800/60' : ''}`}
+  >
     <span className={`absolute inset-y-0 right-0 ${bar}`} style={{ width: `${(cum / max) * 100}%` }} aria-hidden="true" />
     <span className={`relative ${text}`}>{fmtMarketPrice(price)}</span>
     <span className="relative text-right text-slate-300">{fmtQty(size)}</span>
@@ -32,7 +40,7 @@ const Row = React.memo(({ price, size, cum, max, text, bar }) => (
 
 // Reads its own slice of the futures store, so a book message re-renders this panel and nothing else on the page.
 // ready: the store is on this page's symbol (the page computes it).
-const OrderBookPanel = ({ ready = true, className = '' }) => {
+const OrderBookPanel = ({ ready = true, className = '', onPickPrice }) => {
   const book = useFuturesStore((s) => s.book);
   const failed = useFuturesStore((s) => !!s.error);
   const loading = ready && !book && !failed;
@@ -88,7 +96,7 @@ const OrderBookPanel = ({ ready = true, className = '' }) => {
             {/* asks farthest first so the best ask sits next to the spread; spare height shows above the asks */}
             <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
               {[...asks].reverse().map((l) => (
-                <Row key={l.price} {...l} max={max} text="text-rose-400" bar="bg-rose-400/10" />
+                <Row key={l.price} {...l} max={max} text="text-rose-400" bar="bg-rose-400/10" side="ask" onPick={onPickPrice} />
               ))}
             </div>
             <div className="my-1 flex shrink-0 items-center justify-between border-y border-slate-800/80 px-3 py-1 text-[11px] tabular-nums text-slate-400">
@@ -100,7 +108,7 @@ const OrderBookPanel = ({ ready = true, className = '' }) => {
             </div>
             <div className="flex min-h-0 flex-1 flex-col justify-start overflow-hidden">
               {bids.map((l) => (
-                <Row key={l.price} {...l} max={max} text="text-emerald-400" bar="bg-emerald-400/10" />
+                <Row key={l.price} {...l} max={max} text="text-emerald-400" bar="bg-emerald-400/10" side="bid" onPick={onPickPrice} />
               ))}
             </div>
           </>

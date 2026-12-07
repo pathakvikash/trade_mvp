@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { tradePath, viewPath } from '../../lib/tradeLink';
 import { useNavigate } from 'react-router-dom';
 import useMarketStore from '../../store/marketStore';
 import usePolling from '../../lib/usePolling';
@@ -28,11 +29,11 @@ function useCached(key, url, ms, always) {
 const actionsFor = (it, go) => {
   if (it.kind === 'page') return [];
   if (it.kind === 'inst') {
-    const to = it.cat === 'stock' ? `/stocks?symbol=${encodeURIComponent(it.symbol)}` : `/derivatives?instrument=${encodeURIComponent(it.symbol)}&category=${it.cat}`;
+    const to = viewPath(it.symbol, it.cat);
     return [{ id: 'open', label: it.cat === 'stock' ? 'Stocks' : 'Real markets', run: () => go(it, to) }];
   }
   const perp = `${it.symbol}USDT`;
-  const list = [{ id: 'trade', label: 'Trade', run: () => go(it, `/trade?symbol=${it.symbol}`) }];
+  const list = [{ id: 'trade', label: 'Trade', run: () => go(it, tradePath(it.symbol) || '/trade') }];
   if (it.perp) {
     list.push(
       { id: 'liq', label: 'Liquidations', run: () => go(it, `/liquidation?symbol=${perp}`) },

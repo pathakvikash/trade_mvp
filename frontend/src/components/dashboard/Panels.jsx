@@ -2,6 +2,7 @@ import usePersistedState from '../../lib/usePersistedState';
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import Panel from '../ui/Panel';
+import TradeLink from '../ui/TradeLink';
 import Skeleton from '../ui/Skeleton';
 import { MiniBar } from './Bars';
 import { fmtFunding, toneCls } from './format';
@@ -87,7 +88,7 @@ export const LiquidationsPanel = ({ recent, loading, failed }) => {
       <ul className="divide-y divide-slate-800/60 text-sm tabular-nums">
         {big.map((e) => (
           <li key={`${e.symbol}${e.ts}${e.price}${e.qty}`} className="flex justify-between gap-2 py-1.5">
-            <span className="text-slate-200">{coin(e.symbol)} <span className={e.side === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{e.side === 'long' ? 'long liq' : 'short liq'}</span></span>
+            <span className="text-slate-200"><TradeLink symbol={e.symbol}>{coin(e.symbol)}</TradeLink> <span className={e.side === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{e.side === 'long' ? 'long liq' : 'short liq'}</span></span>
             <span className="text-slate-400">{fmtTime(e.ts)} · <span className="text-amber-400">{fmtUsd(e.usd)}</span></span>
           </li>
         ))}
@@ -118,7 +119,7 @@ export const HoldingsPanel = ({ items, loading, failed }) => {
       <ul className="divide-y divide-slate-800/60 text-sm tabular-nums">
         {top.map((h) => (
           <li key={h.symbol} className="flex items-center justify-between gap-3 py-1.5">
-            <span className="text-slate-200">{h.symbol}<span className="ml-2 text-xs text-slate-500">{fmtQty(h.amount)}</span></span>
+            <span className="text-slate-200"><TradeLink symbol={h.symbol} /><span className="ml-2 text-xs text-slate-500">{fmtQty(h.amount)}</span></span>
             <span className="text-right">
               <span className="block text-slate-200">{fmtUsd(h.value)}</span>
               <span className={`block text-xs ${toneCls(h.pnl)}`}>

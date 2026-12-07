@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import useMarketStore from '../../store/marketStore';
 import useUserStore from '../../store/userStore';
 import Ticker from '../ui/Ticker';
+import { tradePath } from '../../lib/tradeLink';
 import { fmtCountdown, fmtPct, fmtMarketPrice } from '../ui/fmt';
 
 const FUNDING_MS = 8 * 3600 * 1000;
@@ -17,7 +18,7 @@ const prefersReducedMotion = () => typeof window !== 'undefined' && typeof windo
 const Item = ({ c, focusable }) => {
   const up = (c.price_change_percentage_24h ?? 0) >= 0;
   return (
-    <Link to={`/trade?symbol=${c.symbol.toUpperCase()}`} tabIndex={focusable ? undefined : -1} className="focus-ring flex shrink-0 items-baseline gap-1.5 rounded tabular-nums">
+    <Link to={tradePath(c.symbol) || '/trade'} tabIndex={focusable ? undefined : -1} className="focus-ring flex shrink-0 items-baseline gap-1.5 rounded tabular-nums">
       <span className="font-medium text-slate-300">{c.symbol.toUpperCase()}</span>
       <span className="text-slate-400">{fmtMarketPrice(c.current_price)}</span>
       <span className={up ? 'text-emerald-400' : 'text-rose-400'}>{fmtPct(c.price_change_percentage_24h)}</span>

@@ -56,7 +56,7 @@ const renderAt = async (query = '') => {
   await act(async () => { root.render(<Market />); });
 };
 
-const listedMarkets = () => Array.from(container.querySelectorAll('tbody tr')).map((tr) => tr.querySelector('td').textContent);
+const listedMarkets = () => Array.from(container.querySelectorAll('tbody tr')).map((tr) => tr.querySelector('td span').firstChild.textContent);
 const selectedRow = () => container.querySelector('tr[aria-current="true"]');
 
 const typeSearch = async (value) => {
@@ -67,6 +67,12 @@ const typeSearch = async (value) => {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
+
+test('each row has a Trade link that does not select the row', async () => {
+  await renderAt();
+  const a = container.querySelector('tbody a[aria-label="Trade ETH"]');
+  expect(a.getAttribute('href')).toBe('/trade?symbol=ETH');
+});
 
 test('lists markets by volume and selects BTCUSDT by default', async () => {
   await renderAt();

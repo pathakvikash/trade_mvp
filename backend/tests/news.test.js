@@ -138,11 +138,12 @@ describe('headlines service', () => {
         expect(r.items.map((i) => i.title)).toEqual(['Sensex up', 'Newest', 'Older story']);
         expect(r.items[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f]{12}$/), title: 'Sensex up', link: 'https://m.com/1', source: 'Mint', category: 'india', publishedAt: expect.stringMatching(/Z$/), image: null, summary: '' });
         const opts = axios.get.mock.calls[0][1];
-        expect(opts.headers['User-Agent']).toBe('Paperline/1.0 (+https://trade-mvp.vercel.app; headlines reader)');
+        expect(opts.headers['User-Agent']).toBe('Paperline/1.0 (+https://github.com/pathakvikash/trade_mvp; headlines reader)');
         expect(opts.timeout).toBe(6000);
         expect(opts.maxContentLength).toBe(1024 * 1024);
         expect(r.sources).toHaveLength(6);
         expect(JSON.stringify(r)).not.toMatch(/description/);
+        expect(axios.get.mock.calls.every((c) => c[1].headers['User-Agent'] === opts.headers['User-Agent'] && !/@/.test(opts.headers['User-Agent']))).toBe(true);
     });
     test('oversized feed (axios cap error) fails that source only', async () => {
         feeds({ ...all(rss()), [crypto1]: Object.assign(new Error('maxContentLength size of 1048576 exceeded'), { code: 'ERR_BAD_RESPONSE' }), 'https://decrypt.co/feed': rss(item('ok', 'https://a.com/1')) });
@@ -201,7 +202,87 @@ describe('headlines service', () => {
         feeds({ ...all(rss()), [crypto1]: rss(item('x', 'https://a.com/x')) });
         await Promise.all([news.headlines({}), news.headlines({}), news.headlines({ category: 'crypto' })]);
         await news.headlines({});
-        expect(axios.get).toHaveBeenCalledTimes(6);
+        const feedCalls = axios.get.mock.calls.filter((c) => news.SOURCES.some((s) => s.url === c[0]));
+        expect(feedCalls).toHaveLength(6);
+    });
+});
+
+describe('content policy', () => {
+    const rich = (n, ago = H) => item(`T${n}`, `https://a.com/${n}`, ago,
+        `<description>${'word '.repeat(60)}</description><media:content url="https://i.com/${n}.jpg" medium="image"/>`);
+    const bySource = (r) => Object.fromEntries(r.items.map((i) => [i.source, i]));
+    afterEach(() => { delete process.env.NEWS_DISABLED_SOURCES; });
+    const richAll = () => feeds({
+        'https://cointelegraph.com/rss': rss(rich(1)), 'https://www.coindesk.com/arc/outboundfeeds/rss/': rss(rich(2)),
+        'https://decrypt.co/feed': rss(rich(3)), 'https://www.livemint.com/rss/markets': rss(rich(4)),
+        'https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms': rss(rich(5)), 'https://www.business-standard.com/rss/markets-106.rss': rss(rich(6)),
+    });
+    test('images stripped for all six; snippet <= 100 chars for crypto three, empty for the Indian three', async () => {
+        richAll();
+        const r = await news.headlines({ limit: 50 });
+        const m = bySource(r);
+        expect(Object.keys(m)).toHaveLength(6);
+        for (const i of r.items) expect(i.image).toBeNull();
+        for (const n of ['Cointelegraph', 'CoinDesk', 'Decrypt']) { expect(m[n].summary.length).toBeGreaterThan(50); expect(m[n].summary.length).toBeLessThanOrEqual(100); expect(m[n].summary).toMatch(/…$/); }
+        for (const n of ['Mint', 'Economic Times', 'Business Standard']) expect(m[n].summary).toBe('');
+        expect(JSON.stringify(r)).not.toMatch(/i\.com/);
+        const d = await handlerFor('/:id')({ id: m.Mint.id });
+        expect(d.body.item.summary).toBe('');
+        expect(d.body.item.image).toBeNull();
+    });
+    test('kill switch via NEWS_DISABLED_SOURCES: not fetched, not listed, no items', async () => {
+        process.env.NEWS_DISABLED_SOURCES = ' mint, Decrypt ,';
+        richAll();
+        const r = await news.headlines({ limit: 50 });
+        expect(r.items.map((i) => i.source).sort()).toEqual(['Business Standard', 'CoinDesk', 'Cointelegraph', 'Economic Times']);
+        expect(r.sources.map((s) => s.name)).not.toEqual(expect.arrayContaining(['Mint']));
+        expect(r.sources).toHaveLength(4);
+        expect(axios.get.mock.calls.some((c) => /livemint|decrypt/.test(c[0]))).toBe(false);
+    });
+    test('policyFor: defaults and env override', () => {
+        const { policyFor } = require('../services/newsPolicy');
+        expect(policyFor('CoinDesk')).toEqual({ enabled: true, snippet: 100, image: false });
+        expect(policyFor('Mint')).toEqual({ enabled: true, snippet: false, image: false });
+        expect(policyFor('Unknown')).toEqual({ enabled: true, snippet: false, image: false });
+        process.env.NEWS_DISABLED_SOURCES = 'coindesk';
+        expect(policyFor('CoinDesk').enabled).toBe(false);
+        expect(policyFor('Decrypt').enabled).toBe(true);
+    });
+});
+
+describe('robots.txt', () => {
+    const hostFeeds = { 'https://cointelegraph.com/rss': rss(item('From CT', 'https://a.com/ct')), 'https://decrypt.co/feed': rss(item('From Decrypt', 'https://a.com/d')) };
+    test('disallowed feed path: source skipped, ok:false reason robots, no feed request, others unaffected', async () => {
+        feeds((url) => url === 'https://cointelegraph.com/robots.txt' ? 'User-agent: *\nDisallow: /rss\n' : hostFeeds[url] ?? rss());
+        const r = await news.headlines({});
+        expect(r.items.map((i) => i.title)).toEqual(['From Decrypt']);
+        expect(r.sources.find((s) => s.name === 'Cointelegraph')).toMatchObject({ ok: false, reason: 'robots' });
+        expect(r.sources.find((s) => s.name === 'Decrypt').ok).toBe(true);
+        expect(axios.get.mock.calls.some((c) => c[0] === 'https://cointelegraph.com/rss')).toBe(false);
+        expect(axios.get.mock.calls.find((c) => c[0].endsWith('robots.txt'))[1]).toMatchObject({ timeout: 6000, maxContentLength: 1024 * 1024 });
+    });
+    test('our own group beats *, Allow beats a shorter Disallow, missing robots.txt means allowed', async () => {
+        feeds((url) => {
+            if (url === 'https://cointelegraph.com/robots.txt') return 'User-agent: *\nDisallow: /\n\nUser-agent: Paperline\nDisallow: /private\n';
+            if (url === 'https://decrypt.co/robots.txt') return 'User-agent: *\nDisallow: /\nAllow: /feed\n';
+            if (url === 'https://www.coindesk.com/robots.txt') return err(404);
+            return hostFeeds[url] ?? rss();
+        });
+        const r = await news.headlines({});
+        expect(r.items.map((i) => i.title).sort()).toEqual(['From CT', 'From Decrypt']);
+    });
+    test('robots.txt fetched once per host per 24 h', async () => {
+        feeds(hostFeeds);
+        await news.headlines({});
+        news._test.expire();
+        await news.headlines({});
+        expect(axios.get.mock.calls.filter((c) => c[0] === 'https://cointelegraph.com/robots.txt')).toHaveLength(1);
+        jest.useFakeTimers({ now: Date.now() });
+        jest.setSystemTime(Date.now() + 25 * 3600e3);
+        news._test.expire();
+        await news.headlines({});
+        jest.useRealTimers();
+        expect(axios.get.mock.calls.filter((c) => c[0] === 'https://cointelegraph.com/robots.txt')).toHaveLength(2);
     });
 });
 

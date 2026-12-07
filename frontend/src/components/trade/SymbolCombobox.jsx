@@ -53,7 +53,7 @@ const SymbolCombobox = ({ symbols, overview = [], value, onSelect }) => {
         onBlur={close}
         onChange={(e) => { setOpen(true); setQ(e.target.value); setActive(0); }}
         onKeyDown={onKey}
-        className="focus-ring h-8 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-sm font-semibold text-slate-100 placeholder:font-normal placeholder:text-slate-500"
+        className="focus-ring h-8 max-sm:h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-sm font-semibold text-slate-100 placeholder:font-normal placeholder:text-slate-500"
       />
       {open && (
         <ul id={`${id}-list`} role="listbox" aria-label="Tokens" className="absolute left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-1 shadow-xl">

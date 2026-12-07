@@ -25,6 +25,8 @@ const start = (ns) => {
 
 export const getMarketSocket = () => getSocket('/market'); // does not connect (the status chip only watches it)
 export const connectMarketSocket = () => start('/market'); // marketStore.initSocket(), when a page wants live prices
+// Closes the market socket on purpose (battery); the next connectMarketSocket() opens it again. Status goes 'idle', not 'Offline'.
+export const disconnectMarketSocket = () => { started.delete('/market'); getSocket('/market').disconnect(); };
 export const getFuturesSocket = () => start('/futures'); // first futures subscribe
 const marketStarted = () => started.has('/market');
 
@@ -49,7 +51,7 @@ export function useSocketStatus(socket) {
   const [status, setStatus] = useState(() => initial(socket || getMarketSocket(), !socket));
   useEffect(() => {
     const s = socket || getMarketSocket();
-    const retry = () => setStatus(s.active === false ? 'disconnected' : 'connecting');
+    const retry = () => setStatus(!socket && !marketStarted() ? 'idle' : s.active === false ? 'disconnected' : 'connecting');
     const up = () => setStatus('connected');
     setStatus(initial(s, !socket));
     s.on('connect', up);

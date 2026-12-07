@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import TradeLink from '../ui/TradeLink';
 import usePersistedState from '../../lib/usePersistedState';
 import usePolling from '../../lib/usePolling';
 import useInView from '../../lib/useInView';
@@ -187,6 +188,7 @@ export const CoinTable = ({ rows, selected, onSelect }) => {
             <tr key={r.symbol} className={`border-t border-slate-800/70 ${selected === r.symbol ? 'bg-slate-800/50' : ''}`}>
               <th scope="row" className="px-2 text-left font-medium">
                 <button type="button" aria-pressed={selected === r.symbol} onClick={() => onSelect(r.symbol)} className="focus-ring min-h-[44px] rounded px-1 text-left text-slate-100 hover:text-cyan-300">{coin(r.symbol)}</button>
+                <TradeLink symbol={r.symbol} button className="ml-1">Trade</TradeLink>
               </th>
               <td className="px-2 text-right text-emerald-300">{r.longPrice == null ? '--' : fmtPrice(r.longPrice)}</td>
               <td className="px-2 text-right text-slate-300">{r.longPct == null ? '--' : fmtPct(r.longPct)}</td>

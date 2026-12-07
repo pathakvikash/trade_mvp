@@ -7,7 +7,7 @@ import { fmtPrice } from '../ui/fmt';
 const MODES = [{ id: 'price', label: 'Price' }, { id: 'roe', label: '% ROE' }];
 
 const inputCls =
-  'focus-ring h-8 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 text-sm tabular-nums text-slate-100 placeholder:text-slate-600 disabled:text-slate-500';
+  'focus-ring h-8 max-sm:h-11 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 text-sm tabular-nums text-slate-100 placeholder:text-slate-600 disabled:text-slate-500';
 
 const clean = (n) => Number(n.toPrecision(8));
 
@@ -51,7 +51,9 @@ export const tpSlErrors = ({ side, refPrice, liqPrice, tp, sl }) => {
   return err.tp || err.sl ? err : null;
 };
 
-const Trigger = ({ id, kind, label, mode, shown, error, pnl, disabled, onText }) => (
+const DISTANCES = [1, 2, 5]; // quick % price distance from the reference price
+
+const Trigger = ({ id, kind, label, mode, shown, error, pnl, disabled, onText, onDist }) => (
   <div>
     <label htmlFor={id} className="mb-1 block text-[11px] text-slate-400">
       {label} {mode === 'roe' ? '(% ROE)' : '(price)'}
@@ -69,6 +71,14 @@ const Trigger = ({ id, kind, label, mode, shown, error, pnl, disabled, onText })
       aria-describedby={error ? `${id}-err` : pnl ? `${id}-pnl` : undefined}
       className={inputCls}
     />
+    <div className="mt-1 flex gap-1" role="group" aria-label={`${label} distance from entry`}>
+      {DISTANCES.map((d) => (
+        <button key={d} type="button" disabled={disabled} onClick={() => onDist(d)} title={`${label} ${d}% from the reference price`}
+          className="focus-ring h-8 flex-1 rounded-md border border-slate-800 bg-slate-950 text-[11px] tabular-nums text-slate-400 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 [@media(pointer:coarse)]:h-11">
+          {d}%
+        </button>
+      ))}
+    </div>
     {error ? (
       <p id={`${id}-err`} role="alert" className="mt-1 text-[11px] text-rose-300">{error}</p>
     ) : pnl ? (
@@ -116,6 +126,13 @@ const TpSlFields = ({ side, refPrice, liqPrice, value, onChange, idPrefix = 'tps
     onChange({ ...v, [kind]: toPrice(text, ctx(kind)) });
   };
 
+  // Chip: trigger at d% price distance from the reference, on the profit side (tp) or loss side (sl).
+  const setDist = (kind, d) => {
+    const up = (side === 'long') === (kind === 'tp');
+    setDrafts((x) => ({ ...x, [kind]: undefined }));
+    onChange({ ...v, [kind]: clean(refPrice * (1 + (up ? d : -d) / 100)) });
+  };
+
   const toggle = (on) => {
     setOpen(on);
     setEnabled(on);
@@ -135,8 +152,8 @@ const TpSlFields = ({ side, refPrice, liqPrice, value, onChange, idPrefix = 'tps
       {open && (
         <>
           {!hasRef && <p className="text-[11px] text-slate-500">Waiting for a reference price.</p>}
-          <Trigger id={`${idPrefix}-tp`} kind="tp" label="Take profit" mode={mode} shown={shown('tp')} error={errors?.tp} pnl={est('tp')} disabled={disabled || !hasRef} onText={(t) => setText('tp', t)} />
-          <Trigger id={`${idPrefix}-sl`} kind="sl" label="Stop loss" mode={mode} shown={shown('sl')} error={errors?.sl} pnl={est('sl')} disabled={disabled || !hasRef} onText={(t) => setText('sl', t)} />
+          <Trigger id={`${idPrefix}-tp`} kind="tp" label="Take profit" mode={mode} shown={shown('tp')} error={errors?.tp} pnl={est('tp')} disabled={disabled || !hasRef} onText={(t) => setText('tp', t)} onDist={(d) => setDist('tp', d)} />
+          <Trigger id={`${idPrefix}-sl`} kind="sl" label="Stop loss" mode={mode} shown={shown('sl')} error={errors?.sl} pnl={est('sl')} disabled={disabled || !hasRef} onText={(t) => setText('sl', t)} onDist={(d) => setDist('sl', d)} />
         </>
       )}
     </div>

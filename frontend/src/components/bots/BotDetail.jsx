@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import TradeLink from '../ui/TradeLink';
 import axios from 'axios';
 import useUserStore from '../../store/userStore';
 import { API, authed } from '../../lib/api';
@@ -129,7 +130,7 @@ const BotDetail = ({ bot, cfg, onChanged }) => {
         <div className="space-y-3 text-sm">
           <Steps bot={bot} />
           <p className="font-medium text-slate-100">{statusLine(bot)}</p>
-          <p className="text-xs text-slate-400">{bot.symbol} perpetual, {bot.interval} candles, {dollars(bot.sizeUsd)} at {bot.leverage}x. Paper money.</p>
+          <p className="text-xs text-slate-400"><TradeLink symbol={bot.symbol} /> perpetual, {bot.interval} candles, {dollars(bot.sizeUsd)} at {bot.leverage}x. Paper money.</p>
           {notice && <p role="status" className="rounded-md border border-emerald-400/40 bg-emerald-400/10 p-2 text-xs text-emerald-200">{notice}</p>}
           {bot.stopReason && <p className="text-xs text-amber-300">Stopped because: {String(bot.stopReason)}</p>}
           {bot.status === 'killed' && <p role="alert" className="text-xs text-rose-300">Killed by its daily loss limit. It will not restart by itself.</p>}

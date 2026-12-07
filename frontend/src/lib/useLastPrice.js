@@ -23,3 +23,12 @@ export const useThrottled = (value, ms) => {
 export default function useLastPrice(futuresSymbol, ms = 1000) {
   return useThrottled(useFuturesStore(selectLastPrice(futuresSymbol)), ms);
 }
+
+// Mark, best bid and best ask for the quick-fill chips (display only, throttled like the last price).
+export function useQuotes(futuresSymbol, ms = 1000) {
+  const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const mark = useThrottled(useFuturesStore((s) => (s.symbol === futuresSymbol ? num(s.mark?.markPrice) : null)), ms);
+  const bid = useThrottled(useFuturesStore((s) => (s.symbol === futuresSymbol ? num(s.book?.bids?.[0]?.[0]) : null)), ms);
+  const ask = useThrottled(useFuturesStore((s) => (s.symbol === futuresSymbol ? num(s.book?.asks?.[0]?.[0]) : null)), ms);
+  return { mark, bid, ask };
+}

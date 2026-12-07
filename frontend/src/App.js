@@ -1,10 +1,9 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense } from 'react';
 import ErrorBoundary from './components/ErrorBoundary';
-import useMarketStore from './store/marketStore';
-import useUserStore from './store/userStore';
+import MarketSocket from './components/MarketSocket';
 
 const Home = React.lazy(() => import('./pages/Home'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -23,16 +22,6 @@ const NewsItem = React.lazy(() => import('./pages/NewsItem'));
 const Bots = React.lazy(() => import('./pages/Bots'));
 const Docs = React.lazy(() => import('./pages/Docs'));
 const NotFound = React.lazy(() => import('./pages/NotFound'));
-
-// Sign-in pages show no live data; everywhere else (and always once logged in) the market socket connects and stays up.
-const AUTH_PAGES = /^\/(login|register|sso)(\/|$)/;
-function MarketSocket() {
-  const token = useUserStore((s) => s.token);
-  const { pathname } = useLocation();
-  const live = !!token || !AUTH_PAGES.test(pathname);
-  useEffect(() => (live ? useMarketStore.getState().initSocket() : undefined), [live]);
-  return null;
-}
 
 function App() {
   const publicRoutes = [

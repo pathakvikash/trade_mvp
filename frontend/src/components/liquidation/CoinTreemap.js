@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import TradeLink from '../ui/TradeLink';
 import { Notice, Panel, SortTh, coin, fmtUsd, useSort } from './shared';
 import { squarify } from './treemap';
 import { LoadingBlock } from '../ui/Skeleton';
@@ -110,7 +111,7 @@ const CoinTreemap = ({ bySymbol, error, selected, onSelect, onHeatmap }) => {
                     onClick={() => onSelect(r.symbol)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(r.symbol); } }}
                     className={`cursor-pointer border-t border-slate-800/60 hover:bg-slate-900 focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400 ${r.symbol === selected ? 'bg-cyan-400/10' : ''}`}>
-                    <td className="px-2 py-1 font-medium text-slate-200">{coin(r.symbol)}</td>
+                    <td className="px-2 py-1 font-medium text-slate-200"><TradeLink symbol={r.symbol}>{coin(r.symbol)}</TradeLink></td>
                     <td className="px-2 py-1 text-right">{fmtUsd(r.total)}</td>
                     <td className="px-2 py-1 text-right text-emerald-400">{fmtUsd(r.longUsd)}</td>
                     <td className="px-2 py-1 text-right text-rose-400">{fmtUsd(r.shortUsd)}</td>

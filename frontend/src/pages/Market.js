@@ -6,6 +6,7 @@ import useFuturesStore from '../store/futuresStore';
 import usePolling from '../lib/usePolling';
 import { FUT, coin } from '../components/liquidation/shared';
 import Panel from '../components/ui/Panel';
+import TradeLink from '../components/ui/TradeLink';
 import { fmtPct, fmtUsd } from '../components/ui/fmt';
 import SymbolHeader from '../components/trade/SymbolHeader';
 import KeyStats from '../components/trade/KeyStats';
@@ -86,13 +87,18 @@ const Market = () => {
         />
 
         <div className="flex min-w-0 flex-col gap-3 xl:min-h-0">
-          <SymbolHeader
-            symbols={symbols}
-            symbol={base}
-            futuresSymbol={symbol}
-            overview={rows || NO_ROWS}
-            onSymbol={(b) => select(`${b}USDT`)}
-          />
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SymbolHeader
+                symbols={symbols}
+                symbol={base}
+                futuresSymbol={symbol}
+                overview={rows || NO_ROWS}
+                onSymbol={(b) => select(`${b}USDT`)}
+              />
+            </div>
+            <TradeLink symbol={base} button className="shrink-0 px-3 py-1.5 text-xs">Trade {base}</TradeLink>
+          </div>
 
           <MarketChart
             className="h-[420px] max-xl:[@media(min-height:1100px)]:h-[620px] xl:h-auto xl:min-h-0 xl:flex-[3_1_0]"

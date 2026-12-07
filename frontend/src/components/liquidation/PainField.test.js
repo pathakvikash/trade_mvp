@@ -3,6 +3,7 @@ import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import PainField from './PainField';
 import usePolling from '../../lib/usePolling';
+jest.mock('react-router-dom', () => ({ __esModule: true, Link: ({ to, children, ...r }) => require('react').createElement('a', { href: to, ...r }, children) }), { virtual: true });
 
 jest.mock('../../lib/usePolling', () => ({ __esModule: true, default: jest.fn() }));
 global.IS_REACT_ACT_ENVIRONMENT = true;

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import useLastPrice from '../../lib/useLastPrice';
+import useLastPrice, { useQuotes } from '../../lib/useLastPrice';
 import usePersistedState, { oneOf } from '../../lib/usePersistedState';
 import Panel from '../ui/Panel';
 import SegTabs from '../ui/SegTabs';
@@ -19,15 +19,17 @@ const legacy = () => {
 const OrderCard = ({ spot: spotIn, futures: futuresIn, className = '', initialSide }) => {
   const live = useLastPrice(`${spotIn.coin.symbol}USDT`);
   const price = live ?? spotIn.coin.price ?? null;
+  const { mark, bid, ask } = useQuotes(`${spotIn.coin.symbol}USDT`);
+  const quotes = useMemo(() => ({ mark, bid, ask }), [mark, bid, ask]);
   const spot = useMemo(() => ({ ...spotIn, coin: { ...spotIn.coin, price } }), [spotIn, price]);
   const futures = useMemo(() => ({ ...futuresIn, coin: { ...futuresIn.coin, price } }), [futuresIn, price]);
   const [mode, pick] = usePersistedState('trade.mode', legacy(), { validate: oneOf('spot', 'futures') });
-  const header = <SegTabs tabs={MODES} active={mode} onChange={pick} label="Market type" className="mb-3 -ml-2" />;
-  if (mode === 'spot') return <TradeForm {...spot} className={className} header={header} initialSide={initialSide} />;
+  const header = <SegTabs tabs={MODES} active={mode} onChange={pick} label="Market type" className="mb-3 -ml-2 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:px-3" />;
+  if (mode === 'spot') return <TradeForm {...spot} quotes={quotes} className={className} header={header} initialSide={initialSide} />;
   return (
     <Panel title="Order" className={`h-fit ${className}`} right={<PaperBadge />}>
       {header}
-      <FuturesForm {...futures} initialSide={initialSide} />
+      <FuturesForm {...futures} quotes={quotes} initialSide={initialSide} />
     </Panel>
   );
 };

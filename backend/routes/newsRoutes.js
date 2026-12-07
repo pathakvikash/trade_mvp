@@ -1,4 +1,4 @@
-// GET /api/news/:id : one item from the full cached list. GET /api/news?limit=30&category=all|crypto|india : public, headlines + link-out + capped summary + hotlinked image URL (see services/news.js)
+// GET /api/news/:id : one item from the full cached list. GET /api/news?limit=30&category=all|crypto|india : public, headlines + link-out; snippet/image only where services/newsPolicy.js allows (see services/news.js)
 const express = require('express');
 const router = express.Router();
 const news = require('../services/news');

@@ -49,23 +49,18 @@ test('cards link to /news/:id in-app, never out; HTML in title is text', async (
   expect(container.textContent).toContain('<img src=x onerror=alert(1)> Sensex');
 });
 
-test('thumbnail for https image, fallback on error or no image, summary shown', async () => {
+test('every row says Source: name; never an image even if the payload carries one; snippet shown only when sent', async () => {
   const d = { ...DATA, items: [
     { ...DATA.items[0], image: 'https://img.x/a.jpg', summary: 'Short summary' },
     { ...DATA.items[1], image: 'http://img.x/b.jpg' },
   ] };
   await render(ok(d));
-  const img = container.querySelector('li img');
-  expect(img.getAttribute('src')).toBe('https://img.x/a.jpg');
-  expect(img.getAttribute('loading')).toBe('lazy');
-  expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
-  expect(img.getAttribute('alt')).toBe('');
-  expect(container.querySelectorAll('li img')).toHaveLength(1);
-  expect(container.querySelector('[data-testid=news-fallback]').textContent).toBe('M');
+  expect(container.querySelector('img')).toBeNull();
+  expect([...container.querySelectorAll('[data-testid=news-fallback]')].map((x) => x.textContent)).toEqual(['C', 'M']);
+  expect(container.textContent).toContain('Source: CoinDesk');
+  expect(container.textContent).toContain('Source: Mint');
   expect(container.textContent).toContain('Short summary');
-  await act(async () => { img.dispatchEvent(new Event('error')); });
-  expect(container.querySelector('li img')).toBeNull();
-  expect(container.querySelectorAll('[data-testid=news-fallback]')).toHaveLength(2);
+  expect(container.textContent).not.toContain('b.jpg');
 });
 
 test('tab switch requests that category', async () => {

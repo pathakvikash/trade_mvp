@@ -25,6 +25,7 @@ import LiveChartPanel from '../components/trade/LiveChartPanel';
 import OrderBookPanel from '../components/trade/OrderBookPanel';
 import TradesTapePanel from '../components/trade/TradesTapePanel';
 import OrderCard from '../components/trade/OrderCard';
+import { pushPrice } from '../lib/orderPrefill';
 import BottomStrip from '../components/trade/BottomStrip';
 import MarketStatsPanel from '../components/trade/MarketStatsPanel';
 import SymbolLiquidations from '../components/trade/SymbolLiquidations';
@@ -110,6 +111,8 @@ const Trade = () => {
     if (futuresSymbol) subscribe(futuresSymbol, defaultTf);
   }, [futuresSymbol, subscribe, defaultTf]);
   useEffect(() => unsubscribe, [unsubscribe]);
+  // arriving via a token link (?symbol=) shows the page from the top; <main> is the scroller
+  useEffect(() => { if (urlSymbol) document.querySelector('main')?.scrollTo?.(0, 0); }, [urlSymbol]);
 
   // 'Show on chart' from the dock: move the chart to the strategy's timeframe once, when it is set.
   const active = useStrategyStore((s) => s.active);
@@ -186,6 +189,13 @@ const Trade = () => {
     }
   }, [token, reloadAccount]);
 
+  // Order-book row click: the form takes the price as a limit price. On a phone the order sheet opens with it
+  // (a bid joins as a buy, an ask as a sell; an already open sheet keeps its side).
+  const onPickPrice = useCallback((price, side) => {
+    pushPrice(symbol, String(price));
+    if (phone) setSheetSide((s) => s || (side === 'ask' ? 'sell' : 'buy'));
+  }, [symbol, phone]);
+
   const onSymbol = useCallback((s) => {
     setStoredSymbol(s);
     setSearchParams({ symbol: s, ...(view === 'alerts' ? { alerts: '1' } : {}) }, { replace: true });
@@ -195,7 +205,7 @@ const Trade = () => {
   const coin = useMemo(() => ({ symbol }), [symbol]);
   const orderProps = useMemo(() => ({
     spot: {
-      coin, symbols, overview, onSymbol, balance: account.balance, balanceLoading: account.loading, onSubmit: handleSubmit, message, isSubmitting,
+      coin, symbols, overview, onSymbol, balance: account.balance, balanceLoading: account.loading, holdings: account.holdings, onSubmit: handleSubmit, message, isSubmitting,
     },
     futures: { coin, symbols, overview, onSymbol, token, futures, account },
   }), [coin, symbols, overview, onSymbol, account, handleSubmit, message, isSubmitting, token, futures]);
@@ -228,7 +238,7 @@ const Trade = () => {
         <div className="hide-scrollbar -mx-1 overflow-x-auto px-1">
           <SegTabs tabs={PHONE_TABS} active={phoneTab} onChange={setPhoneTab} label="Trading panels" className="[&_button]:min-h-[44px] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-3" />
         </div>
-        {phoneTab === 'book' && <OrderBookPanel className="h-[360px]" ready={ready} />}
+        {phoneTab === 'book' && <OrderBookPanel className="h-[360px]" ready={ready} onPickPrice={onPickPrice} />}
         {phoneTab === 'trades' && <TradesTapePanel className="h-[360px]" ready={ready} />}
         <div className={STRIP_TABS.includes(phoneTab) ? '' : 'hidden'}>{strip({ panelTab: STRIP_TABS.includes(phoneTab) ? phoneTab : 'positions' })}</div>
 
@@ -270,6 +280,7 @@ const Trade = () => {
           <OrderBookPanel
             className={`${show('book')} xl:min-h-0 xl:flex-[3_1_0]`}
             ready={ready}
+            onPickPrice={onPickPrice}
           />
           <TradesTapePanel className={`${show('trades')} flex-1 xl:min-h-0 xl:flex-[2_1_0]`} ready={ready} />
         </div>

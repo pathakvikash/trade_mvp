@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import TradeLink from '../components/ui/TradeLink';
 import useUserStore from '../store/userStore';
 import usePortfolio from '../lib/usePortfolio';
 import usePolling from '../lib/usePolling';
@@ -150,7 +151,7 @@ const Portfolio = () => {
               )}
               {!loading && holdings.map((holding) => (
                 <tr key={holding.symbol} className="hover:bg-slate-900/30">
-                  <td className="py-4 font-medium text-white">{holding.symbol}</td>
+                  <td className="py-4 font-medium text-white"><TradeLink symbol={holding.symbol} /></td>
                   <td className="py-4 text-white">{Number(holding.amount.toFixed(6))}</td>
                   <td className="py-4 text-white">{formatCurrency(holding.avgCost)}</td>
                   <td className="py-4 text-white">{formatCurrency(holding.currentPrice)}</td>

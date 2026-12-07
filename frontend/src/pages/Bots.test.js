@@ -8,7 +8,7 @@ import useAgentStore from '../store/agentStore';
 
 const mockParams = { bot: null };
 const mockSet = jest.fn();
-jest.mock('react-router-dom', () => ({ __esModule: true, useSearchParams: () => [new URLSearchParams(mockParams.bot ? `bot=${mockParams.bot}` : ''), mockSet] }), { virtual: true });
+jest.mock('react-router-dom', () => ({ __esModule: true, Link: ({ to, children, ...r }) => require('react').createElement('a', { href: to, ...r }, children), useSearchParams: () => [new URLSearchParams(mockParams.bot ? `bot=${mockParams.bot}` : ''), mockSet] }), { virtual: true });
 jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
 jest.mock('../store/userStore', () => ({ __esModule: true, default: (sel) => sel({ token: 't' }) }));
 // polled GETs by URL suffix: value = data, an Error = failure, undefined = loading

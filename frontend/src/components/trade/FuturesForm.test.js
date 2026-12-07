@@ -3,6 +3,7 @@ import { act } from 'react-dom/test-utils';
 import { createRoot } from 'react-dom/client';
 import axios from 'axios';
 import FuturesForm from './FuturesForm';
+import { pushPrice } from '../../lib/orderPrefill';
 
 jest.mock('axios', () => ({ __esModule: true, default: { post: jest.fn(), get: jest.fn() } }));
 
@@ -54,8 +55,8 @@ test('disabled while config is missing', async () => {
 test('50% quick-fill sizes to half the balance at the chosen leverage', async () => {
   await mount();
   await act(async () => { btn('50%').click(); });
-  // 500 / (100 * (1/10 + 0.0005)) = 49.7512...
-  expect(Number($('#fut-size').value)).toBeCloseTo(49.751243, 4);
+  // market buy sizes at last x 1.005 (fills at the server mark): 500 / (100.5 * (1/10 + 0.0005)) = 49.50, floored to the 0.001 step
+  expect(Number($('#fut-size').value)).toBe(49.503);
 });
 
 test('debit over balance disables submit', async () => {
@@ -118,7 +119,7 @@ test('same symbol+side open: leverage locked, add note with new average entry', 
   expect(container.textContent).toContain('Adds to your open long');
   expect(container.textContent).toContain('New avg entry $90.00');
   expect(submit().textContent).toBe('Add long 5x BTC');
-  expect(container.querySelector('input[type="range"]').disabled).toBe(true);
+  expect(container.querySelector('input[aria-label="Leverage"]').disabled).toBe(true);
 });
 
 test('success resets TP/SL (keeps side/leverage) and the message clears on the next edit', async () => {
@@ -151,8 +152,39 @@ test('message can be dismissed', async () => {
 test('previews use the server config: tier mmr/fee rate and leverage cap', async () => {
   const c = { minNotional: 5, defaultMaxLev: 3, symbolMaxLev: {}, takerFeeRate: 0.001, tiers: [{ maxNotional: null, maxLev: 3, mmr: 0.1 }] };
   await mount({ futures: { config: c } });
-  expect(container.querySelector('input[type="range"]').max).toBe('3');
+  expect(container.querySelector('input[aria-label="Leverage"]').max).toBe('3');
   await setValue($('#fut-size'), '1');
   expect(container.textContent).toContain('Fee (0.1%)');
   expect(container.textContent).toContain('$0.10');
+});
+
+test('Max never exceeds what the server accepts: margin + fee <= balance at leverage', async () => {
+  await mount();
+  await act(async () => { btn('Max').click(); });
+  const n = Number($('#fut-size').value);
+  expect(n).toBeGreaterThan(0);
+  expect(Math.ceil(n * 100 * 100 / 10) + Math.ceil(n * 100 * 100 * 0.0005)).toBeLessThanOrEqual(100000);
+  expect(submit().disabled).toBe(false);
+});
+
+test('a price picked in the order book fills the limit price and switches to Limit; Market shows a read-only price', async () => {
+  await mount();
+  expect(container.textContent).toContain('Market price ~ 100');
+  await act(async () => { pushPrice('BTC', '98.5'); });
+  expect($('#fut-limit').value).toBe('98.5');
+  expect(container.textContent).toContain('-1.50% from last');
+  await act(async () => { btn('Last').click(); });
+  expect($('#fut-limit').value).toBe('100');
+});
+
+test('TP/SL distance chips set trigger prices on the right side and show the ROE preview', async () => {
+  await mount();
+  await setValue($('#fut-size'), '1');
+  await act(async () => { $('#fut-tpsl-enable').click(); });
+  const chip = (group, t) => [...container.querySelectorAll(`[aria-label="${group} distance from entry"] button`)].find((b) => b.textContent === t);
+  await act(async () => { chip('Take profit', '2%').click(); });
+  await act(async () => { chip('Stop loss', '1%').click(); });
+  expect($('#fut-tpsl-tp').value).toBe('102');
+  expect($('#fut-tpsl-sl').value).toBe('99');
+  expect(container.textContent).toContain('ROE');
 });

@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import usePolling from '../lib/usePolling';
 import { API } from '../lib/apiBase';
 import Skeleton from '../components/ui/Skeleton';
-import { DISCLAIMER, NewsThumb, safeHref, timeAgo } from '../components/news/NewsFeed';
+import { DISCLAIMER, safeHref, timeAgo } from '../components/news/NewsFeed';
 
 const back = <Link to="/news" className="focus-ring inline-flex min-h-[44px] items-center rounded text-sm text-cyan-300 hover:underline">&larr; Back to news</Link>;
 
-// In-app detail for one headline: text only, the publisher link is a button out.
+// Thin interstitial for one headline: headline, source, time, the server-approved snippet (if any), disclaimer, and a
+// button out. No feed body text, no image, never an iframe.
 const NewsItem = () => {
   const { id } = useParams();
   const res = usePolling(`${API}/api/news/${encodeURIComponent(id)}`, 300000, 0, undefined, true);
@@ -24,10 +25,9 @@ const NewsItem = () => {
   else {
     body = (
       <article className="flex flex-col gap-3">
-        <NewsThumb it={it} cls="h-48 w-full text-5xl sm:h-64" />
         <h1 className="text-lg font-semibold text-slate-100">{String(it.title)}</h1>
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
-          <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-slate-300">{it.source}</span>
+          <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-slate-300">Source: {it.source}</span>
           {valid && <time dateTime={it.publishedAt}>{when.toLocaleString()}</time>}
           <span>{timeAgo(it.publishedAt)}</span>
         </p>

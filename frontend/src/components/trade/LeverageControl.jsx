@@ -36,7 +36,7 @@ const LeverageControl = ({ value, max, onChange, disabled = false, liqPrice = nu
             aria-pressed={shown === x}
             disabled={disabled}
             onClick={() => onChange(x)}
-            className={`focus-ring h-7 min-w-[2.75rem] rounded-md border px-2 text-xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`focus-ring h-7 max-sm:h-11 min-w-[2.75rem] rounded-md border px-2 text-xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               shown === x
                 ? 'border-cyan-400/60 bg-cyan-400/10 text-cyan-300'
                 : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
@@ -59,7 +59,7 @@ const LeverageControl = ({ value, max, onChange, disabled = false, liqPrice = nu
         aria-label="Leverage"
         aria-valuetext={`${shown}x`}
         aria-describedby={previewId}
-        className="focus-ring h-2 w-full cursor-pointer accent-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+        className="focus-ring h-2 max-sm:h-11 w-full cursor-pointer accent-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
       />
 
       {clamped && !disabled && (

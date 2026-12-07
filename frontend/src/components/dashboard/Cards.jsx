@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Panel from '../ui/Panel';
+import TradeLink from '../ui/TradeLink';
 import Skeleton from '../ui/Skeleton';
 import AgentLauncher from '../ai/AgentLauncher';
 import NewsFeed from '../news/NewsFeed';
@@ -52,7 +53,7 @@ export const RealMarketsCard = ({ res }) => {
       <ul className="divide-y divide-slate-800/60 text-sm tabular-nums">
         {rows.map((r) => (
           <li key={r.symbol} className="flex items-center justify-between gap-2 py-1.5">
-            <span className="min-w-0 truncate text-slate-200" title={r.name}>{r.symbol}</span>
+            <span className="min-w-0 truncate text-slate-200" title={r.name}><TradeLink symbol={r.symbol} category={r.category} /></span>
             <span className="flex shrink-0 items-center gap-2">
               <span className="text-slate-300">{price(r, r.price)}</span>
               <span className={`w-16 text-right ${toneCls(r.changePct)}`}>{pct(r.changePct)}</span>
@@ -144,7 +145,7 @@ export const LiquidationsSampledCard = ({ data, loading, failed }) => {
         <ul className="divide-y divide-slate-800/60 text-sm tabular-nums">
           {v.biggest.map((e) => (
             <li key={`${e.symbol}${e.ts}${e.price}${e.qty}`} className="flex justify-between gap-2 py-1">
-              <span className="text-slate-200">{coin(e.symbol)} <span className={e.side === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{e.side === 'long' ? 'long' : 'short'}</span></span>
+              <span className="text-slate-200"><TradeLink symbol={e.symbol}>{coin(e.symbol)}</TradeLink> <span className={e.side === 'long' ? 'text-emerald-400' : 'text-rose-400'}>{e.side === 'long' ? 'long' : 'short'}</span></span>
               <span className="text-slate-400">{fmtTime(e.ts)} · <span className="text-amber-400">{fmtUsd(e.usd)}</span></span>
             </li>
           ))}

@@ -7,18 +7,17 @@ import { Tip } from '../ui/Tooltip';
 import Skeleton from '../ui/Skeleton';
 import Spinner from '../ui/Spinner';
 import { fmtPrice, fmtQty } from '../ui/fmt';
+import { futuresQty } from '../../lib/orderMath';
+import { usePrefill } from '../../lib/orderPrefill';
 import { API, authed } from '../../lib/api';
 import { addQuote, maxLeverage, openQuote, TAKER_FEE_BPS } from '../../lib/futuresMath';
 import { baseTicker } from '../../lib/chartLines';
 import SymbolCombobox from './SymbolCombobox';
 import LeverageControl from './LeverageControl';
+import { AmountControl, PriceField } from './OrderControls';
 import TpSlFields, { tpSlErrors } from './TpSlFields';
 
 const ORDER_TYPES = [{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }];
-const PCTS = [25, 50, 75, 100];
-
-const inputCls =
-  'focus-ring h-8 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 text-sm tabular-nums text-slate-100 placeholder:text-slate-600 disabled:text-slate-500';
 
 export const PaperBadge = () => (
   <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-400">
@@ -63,7 +62,7 @@ const Row = ({ label, children, tone = 'text-slate-100' }) => (
 
 // Futures order form. coin = { symbol (base), price }, futures = useFutures(), account = usePortfolio(); the parent
 // keys this by symbol so switching symbols resets it. Previews mirror the server maths; the server is authoritative.
-const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account, initialSide = 'buy' }) => {
+const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futures, account, quotes, initialSide = 'buy' }) => {
   const sym = coin?.symbol || '';
   const config = futures?.config;
   const balance = account?.balance;
@@ -75,6 +74,7 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
   const [size, setSize] = useState('');
   const sizeRef = useRef(null);
   const [limitPrice, setLimitPrice] = useState('');
+  const [flash, setFlash] = useState(false);
   const [levBySym, setLevBySym] = usePersistedState('trade.fut.leverage', {}, { validate: validLevMap });
   const [lev, setLev] = useState(() => Math.min(levBySym[sym] ?? defLev, maxLeverage(sym, 0, config?.tiers ? config : undefined)));
   const [tpsl, setTpsl] = useState({ tp: null, sl: null });
@@ -126,16 +126,21 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
   else if (!hasSize) reason = 'Enter a size.';
   else if (sizeN * ref < minNotional) reason = `Minimum order value is $${minNotional}.`;
   else if (L > max) reason = `Max ${max}x at this size; lower the size.`;
-  else if (balance != null && debit > balance) reason = 'Not enough balance for margin and fee.';
+  else if (balance != null && debit > balance) reason = `Not enough balance: margin and fee need $${fmtPrice(debit)}.`;
   else if (tpslErr || tpslBad) reason = 'Fix the take profit / stop loss.';
 
-  const fillPct = (pct) => {
-    if (!hasRef || !(balance > 0)) return;
-    const perCoin = ref * (1 / L + (config?.takerFeeRate ?? TAKER_FEE_BPS / 10000)); // margin + fee per coin
-    const n = Math.floor(((balance * pct) / 100 / perCoin) * 1e6 - (pct === 100 ? 2 : 0)) / 1e6;
-    clearMsg();
-    setSize(n > 0 ? String(n) : '');
-  };
+  // Market entries fill at the server's mark, not the last price shown: keep 0.5% headroom so Max is still accepted.
+  const sizingPx = hasRef ? (isLimit ? ref : ref * 1.005) : 0;
+  const maxQty = futuresQty(balance, sizingPx, L, side, 100, config);
+  const qtyForPct = (p) => futuresQty(balance, sizingPx, L, side, p, config);
+
+  // A price clicked in the order book fills the limit price and switches to Limit, with a brief highlight.
+  usePrefill(sym, (price) => { clearMsg(); setOrderType('limit'); setLimitPrice(price); setFlash(true); });
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [flash]);
 
   const pickType = (t) => {
     clearMsg();
@@ -186,40 +191,22 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-900 p-0.5" role="group" aria-label="Direction">
         {[['long', 'Long', 'bg-emerald-500 text-slate-950'], ['short', 'Short', 'bg-rose-500 text-white']].map(([id, text, on]) => (
           <button key={id} type="button" aria-pressed={side === id} onClick={() => { clearMsg(); setSide(id); }}
-            className={`focus-ring h-7 rounded-md text-xs font-semibold transition-colors ${side === id ? on : 'text-slate-400 hover:text-slate-200'}`}>
+            className={`focus-ring h-7 max-sm:h-11 rounded-md text-xs font-semibold transition-colors ${side === id ? on : 'text-slate-400 hover:text-slate-200'}`}>
             {text}
           </button>
         ))}
       </div>
 
-      <SegTabs tabs={ORDER_TYPES} active={orderType} onChange={pickType} label="Order type" className="-ml-2" />
+      <SegTabs tabs={ORDER_TYPES} active={orderType} onChange={pickType} label="Order type" className="-ml-2 max-sm:[&_button]:min-h-[44px] max-sm:[&_button]:px-3" />
 
       <div className="flex items-center justify-between text-xs">
         <span className="text-slate-400">Available</span>
-        {loading ? <Skeleton className="h-3.5 w-20" /> : <span className="font-medium tabular-nums text-slate-100">{balance == null ? '--' : `$${fmtPrice(balance)}`}</span>}
+        {loading ? <Skeleton className="h-3.5 w-20" /> : <span className="font-medium tabular-nums text-slate-100">{balance == null ? '--' : `${fmtPrice(balance)} USDT`}</span>}
       </div>
 
-      {isLimit && (
-        <div>
-          <label htmlFor="fut-limit" className="mb-1 block text-[11px] text-slate-400">Limit price (USD)</label>
-          <input id="fut-limit" className={inputCls} type="number" min="0" step="any" placeholder="0.00" value={limitPrice} onChange={(e) => { clearMsg(); setLimitPrice(e.target.value); }} />
-        </div>
-      )}
+      <PriceField id="fut-limit" market={!isLimit} value={limitPrice} onChange={edited(setLimitPrice)} quotes={{ ...quotes, last: coin?.price }} last={Number(coin?.price)} flash={flash} invalid={isLimit && !hasRef} />
 
-      <div>
-        <label htmlFor="fut-size" className="mb-1 block text-[11px] text-slate-400">Size ({sym || '--'})</label>
-        <input id="fut-size" ref={sizeRef} className={inputCls} type="number" min="0" step="any" placeholder="0.0000" value={size} onChange={(e) => { clearMsg(); setSize(e.target.value); }} />
-        <div className="mt-1 flex items-center gap-1" role="group" aria-label="Size as share of available margin">
-          {PCTS.map((p) => (
-            <Tip key={p} text={`Size so margin + fee use ${p}% of free balance`}>
-            <button type="button" onClick={() => fillPct(p)} disabled={!hasRef || !(balance > 0)}
-              className="focus-ring h-6 flex-1 rounded-md border border-slate-800 bg-slate-950 text-[11px] tabular-nums text-slate-400 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-50">
-              {p}%
-            </button>
-            </Tip>
-          ))}
-        </div>
-      </div>
+      <AmountControl id="fut-size" label={`Size (${sym || '--'})`} value={size} onChange={edited(setSize)} inputRef={sizeRef} maxQty={maxQty} qtyForPct={qtyForPct} />
 
       <LeverageControl value={L} max={max} onChange={pickLev} disabled={!!existing || busy} liqPrice={liq} requiredMargin={q ? q.open.margin / 100 : null} />
       {existing && <p className="text-[11px] text-slate-400">Adding to your open {side} at {existing.leverage}x: leverage is locked.</p>}
@@ -229,7 +216,9 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
       <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs" aria-label="Order preview">
         <Row label={isLimit ? 'Limit price' : 'Entry price (est.)'}>{hasRef ? `$${fmtPrice(ref)}` : '--'}</Row>
         <Row label="Notional">{q ? `$${fmtPrice(q.open.notional / 100)}` : '--'}</Row>
+        <Row label={`Margin (${L}x)`}>{q ? `$${fmtPrice(q.open.margin / 100)}` : '--'}</Row>
         <Row label={`Fee (${+((config?.takerFeeRate ?? TAKER_FEE_BPS / 10000) * 100).toFixed(4)}%)`}>{q ? `$${fmtPrice(q.open.fee / 100)}` : '--'}</Row>
+        <Row label="Margin + fee">{q ? `$${fmtPrice(q.open.debit / 100)}` : '--'}</Row>
       </dl>
       {existing && q && (
         <p className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1.5 text-[11px] text-cyan-200">
@@ -250,7 +239,7 @@ const FuturesForm = ({ coin, symbols = [], overview = [], onSymbol, token, futur
         disabled={busy || !!reason}
         aria-busy={busy}
         aria-describedby={reason && !busy ? 'fut-reason' : undefined}
-        className={`focus-ring inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${long ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`}
+        className={`focus-ring inline-flex h-9 max-sm:h-11 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${long ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400' : 'bg-rose-500 text-white hover:bg-rose-400'}`}
       >
         {busy && <Spinner size={14} />}
         {busy ? 'Submitting...' : label}

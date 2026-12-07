@@ -25,23 +25,14 @@ export const timeAgo = (iso, now = Date.now()) => {
 export const safeHref = (u) => {
   try { const p = new URL(u); return p.protocol === 'http:' || p.protocol === 'https:' ? p.href : null; } catch { return null; }
 };
-// Thumbnails must be https; anything else (http:, data:, missing) gets the letter tile.
-const httpsImg = (u) => { try { return new URL(u).protocol === 'https:' ? u : null; } catch { return null; } };
 const TILE = { crypto: 'bg-amber-400/15 text-amber-300', india: 'bg-emerald-400/15 text-emerald-300' };
 
-// Image, or a source-initial tile when absent or failed to load. `cls` sizes it.
-export const NewsThumb = ({ it, cls }) => {
-  const [bad, setBad] = useState(false);
-  const src = bad ? null : httpsImg(it.image);
-  if (src) {
-    return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} className={`${cls} shrink-0 rounded-md bg-slate-800 object-cover`} />;
-  }
-  return (
-    <div data-testid="news-fallback" aria-hidden="true" className={`${cls} flex shrink-0 items-center justify-center rounded-md text-lg font-semibold ${TILE[it.category] || 'bg-slate-700/40 text-slate-300'}`}>
-      {String(it.source || '?').trim().charAt(0).toUpperCase() || '?'}
-    </div>
-  );
-};
+// Source-initial tile. Publisher images and logos are never shown (see context/news-terms.md), so no <img> here at all.
+export const NewsThumb = ({ it, cls }) => (
+  <div data-testid="news-fallback" aria-hidden="true" className={`${cls} flex shrink-0 items-center justify-center rounded-md text-lg font-semibold ${TILE[it.category] || 'bg-slate-700/40 text-slate-300'}`}>
+    {String(it.source || '?').trim().charAt(0).toUpperCase() || '?'}
+  </div>
+);
 
 const Row = ({ it, compact }) => {
   const when = new Date(it.publishedAt);
@@ -56,7 +47,7 @@ const Row = ({ it, compact }) => {
           {summary && <span className={`line-clamp-2 text-xs text-slate-400 ${compact ? 'hidden sm:block' : ''}`}>{summary}</span>}
           <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[it.category] || 'bg-slate-500'}`} role="img" aria-label={`${it.category} news`} />
-            <span className="max-w-[8rem] truncate rounded bg-slate-800/80 px-1.5 py-0.5 text-slate-300">{it.source}</span>
+            <span className="max-w-[10rem] truncate rounded bg-slate-800/80 px-1.5 py-0.5 text-slate-300">Source: {it.source}</span>
             <time dateTime={it.publishedAt} title={abs} className="whitespace-nowrap">{timeAgo(it.publishedAt)}</time>
           </span>
         </span>

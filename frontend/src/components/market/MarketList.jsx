@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import usePersistedState from '../../lib/usePersistedState';
 import Panel from '../ui/Panel';
+import TradeLink from '../ui/TradeLink';
 import { SortTh, coin, useSort } from '../liquidation/shared';
 import { fmtPct, fmtMarketPrice, fmtUsd } from '../ui/fmt';
 
@@ -81,7 +82,7 @@ const MarketList = ({ rows, error, onRetry, selected, onSelect, className = '' }
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(r.symbol); } }}
                     className={`cursor-pointer border-t border-slate-800/60 hover:bg-slate-900 focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400 ${active ? 'bg-cyan-400/10 shadow-[inset_2px_0_0_0_#22d3ee]' : ''}`}
                   >
-                    <td className="px-1.5 py-1.5 font-medium text-slate-200">{coin(r.symbol)}</td>
+                    <td className="px-1.5 py-1.5 font-medium text-slate-200"><span className="flex items-center gap-1.5">{coin(r.symbol)}<TradeLink symbol={r.symbol} button>Trade</TradeLink></span></td>
                     <td className="px-1.5 py-1.5 text-right text-slate-200">{fmtMarketPrice(r.lastPrice)}</td>
                     <td className={`px-1.5 py-1.5 text-right ${tone(r.priceChangePercent)}`}>{fmtPct(r.priceChangePercent)}</td>
                     <td className={`px-1.5 py-1.5 text-right text-slate-400 ${VOL}`}>{fmtUsd(r.quoteVolume)}</td>
